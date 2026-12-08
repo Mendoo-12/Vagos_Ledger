@@ -1922,14 +1922,27 @@ async function syncCloudLedger(){
  const txRows=db.money.map(t=>({
   ...(cloudIds.money.has(t.id)?{id:cloudIds.money.get(t.id)}:{}),legacy_id:t.id,treasury_account_id:treasuryResult.data?.id,tx_date:t.date||today(),tx_type:normalizeTxType(t.type),category:t.category||'General',amount:Number(t.amount||0),description:t.description||'',member_id:t.memberId?uuidForMember(t.memberId):null,notes:t.notes||'',source_kind:t.linkedKind||'manual',source_ref_id:t.linkedId||t.id
  }));
- if(txRows.length){const {data,error}=await cloud.from('treasury_transactions').upsert(txRows,{onConflict:'id'}).select('id,legacy_id');if(error)throw new Error('Treasury transactions save failed: '+error.message);(data||[]).forEach(x=>cloudIds.money.set(x.legacy_id||x.id,x.id));}
- const orgRes=await cloud.from('organization_settings').select('id').limit(1).maybeSingle();
- if(orgRes.error)throw new Error('Organization settings lookup failed: '+orgRes.error.message);
- if(orgRes.data){const {error}=await cloud.from('organization_settings').update({updated_at:new Date().toISOString()}).eq('id',orgRes.data.id);if(error)throw new Error('Organization settings update failed: '+error.message);}
- if(db.settings.resourceRates?.length){const rows=db.settings.resourceRates.map(x=>({resource_name:x.name,rate_per_unit:Number(x.rate||0)}));const {error}=await cloud.from('resource_rates').upsert(rows,{onConflict:'resource_name'});if(error)throw new Error('Resource rates save failed: '+error.message);}
- if(db.settings.productionRates?.length){const rows=db.settings.productionRates.map(x=>({product_name:x.name,rate_per_unit:Number(x.rate||0),unit_label:x.unit||'units'}));const {error}=await cloud.from('production_rates').upsert(rows,{onConflict:'product_name'});if(error)throw new Error('Production rates save failed: '+error.message);}
- if(db.settings.salesProducts?.length){const rows=db.settings.salesProducts.map(x=>({product_name:x.name,unit_label:x.unit||'units'}));const {error}=await cloud.from('sales_products').upsert(rows,{onConflict:'product_name'});if(error)throw new Error('Sales products save failed: '+error.message);}
+
+if (txRows.length) {
+  const safeTxRows = txRows.map(({ id, ...row }) => {
+    // Let Supabase generate an ID when the existing ID is missing.
+    return id ? { id, ...row } : row;
+  });
+
+  const { data, error } = await cloud
+    .from('treasury_transactions')
+    .upsert(safeTxRows, { onConflict: 'id' })
+    .select('id,legacy_id');
+
+  if (error) {
+    throw new Error('Treasury transactions save failed: ' + error.message);
+  }
+
+  (data || []).forEach(x => {
+    cloudIds.money.set(x.legacy_id || x.id, x.id);
+  });
 }
+
 
 function queueCloudSave(){
  cloudSaveQueue=cloudSaveQueue.then(async()=>{
