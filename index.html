@@ -50,7 +50,7 @@ footer{color:#6f7c72;font-size:10px;text-align:center;padding:18px}
 .auth-card h2{margin:0 0 6px;font-size:23px;color:#f2d000}.auth-card p{color:#a2ab98;margin:0 0 22px}
 .auth-card label{display:block;color:#a2ab98;margin:12px 0 6px}.auth-card input{width:100%;padding:12px;border-radius:8px;border:1px solid #424b31;background:#0e100d;color:#f4f5ee}
 .auth-card button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:8px;background:#f2d000;color:#171a14;font-weight:800}
-.auth-card .secondary{background:transparent;color:#f2d000;border:1px solid #424b31;margin-top:8px}
+.auth-help{font-size:11px!important;line-height:1.5;margin:14px 0 0!important;color:#a2ab98!important}
 #authError{display:none;color:#ff8b7b;background:#3a211d;padding:10px;border-radius:8px;margin-top:12px;overflow-wrap:anywhere}
 #userBadge{color:#a2ab98;font-size:11px;margin-right:8px}
 .read-only #quickLog,.read-only #addMemberTop,.read-only #backupBtn,.read-only #restoreBtn,.read-only .page .btn{display:none!important}
@@ -65,12 +65,12 @@ footer{color:#6f7c72;font-size:10px;text-align:center;padding:18px}
  <form class="auth-card" id="loginForm">
   <h2>LOS SANTOS VAGOS</h2>
   <p>Organization Ledger · Secure Supabase sign-in</p>
-  <label for="loginEmail">Email address</label>
-  <input id="loginEmail" type="email" autocomplete="username" required placeholder="Your account email">
+  <label for="loginUsername">Username</label>
+  <input id="loginUsername" type="text" inputmode="text" autocapitalize="none" spellcheck="false" autocomplete="username" required maxlength="32" placeholder="e.g. chuy">
   <label for="loginPassword">Password</label>
   <input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Your password">
   <button type="submit">Sign in</button>
-  <button type="button" class="secondary" id="forgotPassword">Send password reset email</button>
+  <p class="auth-help">No email needed. If you forget your password, contact the Jefe to have it reset.</p>
   <div id="authError"></div>
  </form>
 </div>
