@@ -1,5 +1,5 @@
 const KEY='vagos_org_ledger_v1';
-const ranks=['Boss','Right Hand','Capitan','Hermano','Pleb','Associate'];
+const ranks=['Boss','Right Hand','Caitan','Hermano','Pleb','Associate'];
 const DEFAULT_RESOURCE_RATES=[
  {name:'Coca leaves',rate:20},
  {name:'Chemicals',rate:35},
@@ -1717,10 +1717,10 @@ function setCloudStatus(message, isError=false){
  if(el){el.textContent=message;el.style.color=isError?'#ff8b7b':'';}
 }
 function showAuthGate(show){
- // Login gate removed in public-link mode; keep the ledger visible.
- const shell=document.querySelector('.shell');
- if(shell)shell.style.display='';
+ const gate=document.getElementById('authGate');if(gate)gate.remove();
+ const shell=document.querySelector('.shell');if(shell)shell.style.display='';
 }
+
 function appError(message){
  const el=document.getElementById('authError');
  if(el){el.textContent=message;el.style.display='block';}
@@ -1734,8 +1734,7 @@ async function loadCloudLedger(){
  cloudLoading=true;
  setCloudStatus('Connecting to Supabase…');
  try{
-  // Public-link mode: Supabase anonymous access is treated as full ledger access.
-  // Database RLS policies must be configured for the anon role using the companion SQL file.
+  // Shared-link mode: no Supabase Auth login. The public RLS policy controls access.
   cloudRole='jefe';
   cloudMemberId=null;
 
@@ -1832,7 +1831,7 @@ async function syncCloudLedger(){
  if(!cloudUser||!cloudRole)return;
  if(!['jefe','leadership'].includes(cloudRole))throw new Error('Your account has read-only access.');
  const memberRows=cloudRole==='jefe'?db.members.map(m=>({
-  ...(cloudIds.members.has(m.id)?{id:cloudIds.members.get(m.id)}:{}),legacy_id:m.id,full_name:m.name,callsign:m.code||'',org_rank:m.rank||'Associate',status:m.status==='Inactive'?'archived':'active',joined_date:m.joined||today(),contact:m.contact||'',notes:m.notes||'',created_at:m.created||undefined,updated_at:new Date().toISOString()
+  id:cloudIds.members.get(m.id)||crypto.randomUUID(),legacy_id:m.id,full_name:m.name,callsign:m.code||'',org_rank:m.rank||'Associate',status:m.status==='Inactive'?'archived':'active',joined_date:m.joined||today(),contact:m.contact||'',notes:m.notes||'',created_at:m.created||undefined,updated_at:new Date().toISOString()
  })):[];
  if(memberRows.length){
   const {data,error}=await cloud.from('members').upsert(memberRows,{onConflict:'id'}).select('id,legacy_id');
@@ -1917,13 +1916,11 @@ function queueCloudSave(){
 }
 
 async function initCloudApp(){
- // No login screen or account session. Anyone with the site URL can access the ledger.
- cloudUser={email:''};
+ cloudUser={email:'Shared-link access'};
  cloudRole='jefe';
- document.body.classList.remove('read-only','leadership-role');
- document.getElementById('userBadge').textContent='';
- const logout=document.getElementById('logoutBtn');
- if(logout)logout.style.display='none';
+ cloudMemberId=null;
+ const badge=document.getElementById('userBadge');if(badge)badge.textContent='Shared-link access';
+ const logout=document.getElementById('logoutBtn');if(logout)logout.style.display='none';
  showAuthGate(false);
  await loadCloudLedger();
 }
