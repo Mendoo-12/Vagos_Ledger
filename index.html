@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vagos Organization Ledger v3 — GTA V Vagos Palette</title>
+<style>
+:root{--bg:#0e100d;--panel:#171a14;--panel2:#20251b;--line:#333b28;--text:#f4f5ee;--muted:#a2ab98;--green:#f2d000;--green2:#c4a600;--red:#d45748;--gold:#ffe63b;--shadow:0 18px 50px #0007}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% -12%,#4a3e08 0,#1d2212 24%,transparent 44%),var(--bg);color:var(--text);font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+button,input,select,textarea{font:inherit}button{cursor:pointer}
+.shell{display:grid;grid-template-columns:250px 1fr;min-height:100vh}.sidebar{background:#131814;border-right:1px solid var(--line);padding:25px 16px;display:flex;flex-direction:column;gap:24px;position:sticky;top:0;height:100vh}
+.brand{padding:4px 10px 18px;border-bottom:1px solid var(--line)}.brandmark{display:flex;align-items:center;gap:10px}.crest{width:39px;height:39px;border:1px solid #788b27;background:linear-gradient(145deg,#3c4a1b,#1a2114);border-radius:11px;display:grid;place-items:center;color:var(--green);font-weight:900;font-size:18px}.brand h1{font-size:15px;letter-spacing:2px;margin:0}.brand small{color:var(--muted);letter-spacing:1.7px;font-size:9px}
+.navlabel{font-size:10px;color:#738078;text-transform:uppercase;letter-spacing:1.5px;padding:0 10px;margin-bottom:5px}.nav{display:grid;gap:4px}.nav button{border:0;background:transparent;color:#aab5ad;text-align:left;padding:11px 12px;border-radius:9px;display:flex;gap:11px;align-items:center}.nav button:hover,.nav button.active{background:#2d2912;color:var(--green)}.nav .ico{width:18px;text-align:center;font-size:15px}.sidebar-foot{margin-top:auto;border-top:1px solid var(--line);padding:15px 10px;color:var(--muted);font-size:11px}
+main{min-width:0;padding:30px clamp(18px,4vw,54px) 60px;max-width:1600px;width:100%;margin:0 auto}.topbar{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:28px}.eyebrow{color:var(--green);font-size:10px;letter-spacing:2px;text-transform:uppercase;font-weight:800}.topbar h2{font-size:25px;margin:3px 0 0;letter-spacing:.2px}.top-actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:9px 13px;border-radius:8px;font-weight:650}.btn:hover{border-color:#71852b}.btn.primary{background:var(--green);border-color:var(--green);color:#15190e}.btn.danger{color:#f0a59c;border-color:#653c37;background:#2b1d1b}.btn.small{padding:6px 9px;font-size:12px}.btn.ghost{background:transparent}
+.page{display:none}.page.active{display:block}.grid{display:grid;gap:14px}.stats{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}.stat,.panel{background:linear-gradient(145deg,#1d241f,#171c19);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow)}.stat{padding:17px}.stat .label{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1px}.stat .value{font-size:27px;font-weight:800;margin:7px 0 1px}.stat .hint{font-size:11px;color:#859188}.panel{padding:18px;margin-bottom:16px}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}.panel h3{font-size:14px;margin:0;letter-spacing:.3px}.sub{color:var(--muted);font-size:12px;margin-top:3px}.two{grid-template-columns:1.25fr .75fr}.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:600px}th{text-align:left;color:#849187;font-size:10px;text-transform:uppercase;letter-spacing:1px;font-weight:700;padding:10px 9px;border-bottom:1px solid var(--line)}td{padding:12px 9px;border-bottom:1px solid #29312b;color:#dce4dd;font-size:12px;vertical-align:top}tr:last-child td{border-bottom:0}tbody tr:hover{background:#ffffff06}.member-name{font-weight:750;color:#f0f4f0}.muted{color:var(--muted)}.pill{display:inline-flex;padding:4px 8px;border-radius:30px;background:#38310f;color:#f7dc2a;font-size:10px;font-weight:750;white-space:nowrap}.pill.gray{background:#2a322d;color:#b7c2ba}.pill.red{background:#452723;color:#f0a49a}.pill.gold{background:#3d341c;color:#e8cb7d}.empty{padding:28px;text-align:center;color:var(--muted);border:1px dashed #3a453d;border-radius:10px}.empty strong{display:block;color:#dbe4dc;margin-bottom:5px}
+.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.field{display:grid;gap:5px}.field label{font-size:11px;color:#aab6ad;font-weight:700}.field input,.field select,.field textarea,.search{width:100%;background:#111713;border:1px solid #39443c;border-radius:8px;padding:10px 11px;color:var(--text);outline:none}.field input:focus,.field select:focus,.field textarea:focus,.search:focus{border-color:var(--green)}.field textarea{min-height:70px;resize:vertical}.search{max-width:240px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.form-grid .wide{grid-column:1/-1}.form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:17px;flex-wrap:wrap}.modal-backdrop{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:18px;z-index:20}.modal-backdrop.show{display:flex}.modal{width:min(780px,100%);max-height:92vh;overflow:auto;background:#1a211c;border:1px solid #465143;border-radius:15px;padding:22px;box-shadow:0 25px 80px #000b}.modal h3{margin:0 0 17px;font-size:18px}.close{float:right;border:0;background:transparent;color:var(--muted);font-size:22px}
+.profile-head{display:flex;gap:15px;align-items:center;margin-bottom:18px}.avatar{width:58px;height:58px;border-radius:14px;background:#303b22;border:1px solid #657a2a;display:grid;place-items:center;color:var(--green);font-size:22px;font-weight:900}.profile-head h3{margin:0;font-size:20px}.profile-layout{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.mini-stat{padding:12px;background:#111713;border:1px solid var(--line);border-radius:10px}.mini-stat strong{font-size:17px;display:block;margin-bottom:2px}.mini-stat span{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;display:block}
+.calc-box{background:#111713;border:1px solid #354137;border-radius:10px;padding:13px;grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.calc-item span{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}
+.calc-item strong{display:block;font-size:15px;margin-top:3px;color:var(--text)}
+.calc-item.highlight strong{color:var(--green)}
+.calc-item.gold strong{color:var(--gold)}
+.treasury-hero{background:linear-gradient(145deg,#222b1d,#161b18);border:1px solid #4b5a2b;border-radius:14px;padding:20px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
+.treasury-hero .bal-label{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:var(--green);font-weight:800}
+.treasury-hero .bal-val{font-size:36px;font-weight:900;margin:4px 0;letter-spacing:-.5px}
+.treasury-hero .bal-formula{font-size:12px;color:var(--muted)}
+.leader-card{background:#121714;border:1px solid var(--line);border-radius:10px;padding:13px}
+.leader-card h4{margin:0 0 9px;font-size:12px;color:var(--green);text-transform:uppercase;letter-spacing:1px}
+.leader-row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #232b25;font-size:12px}
+.leader-row:last-child{border-bottom:0}
+.toast{position:fixed;right:20px;bottom:20px;background:#f2d000;color:#141307;padding:12px 16px;border-radius:9px;font-weight:800;box-shadow:var(--shadow);opacity:0;transform:translateY(10px);transition:.2s;pointer-events:none;z-index:40}.toast.show{opacity:1;transform:translateY(0)}
+.neg{color:#f0a49a!important}
+.pos{color:#f2d000!important}
+.rg-box{background:#111713;border:1px solid #354137;border-radius:10px;padding:13px;grid-column:1/-1}
+.rg-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.rg-head span{font-size:11px;color:#aab6ad;font-weight:700}
+.rg-row{display:grid;grid-template-columns:1.4fr .7fr .7fr .7fr auto;gap:8px;align-items:center;margin-bottom:8px}
+.rg-row-head{display:grid;grid-template-columns:1.4fr .7fr .7fr .7fr auto;gap:8px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;margin-bottom:4px;padding:0 2px}
+.rg-line-total{font-weight:700;color:var(--green);font-size:13px;text-align:right;padding-right:4px}
+.rate-row{display:grid;grid-template-columns:1.5fr .9fr auto;gap:8px;align-items:center;margin-bottom:8px}
+footer{color:#6f7c72;font-size:10px;text-align:center;padding:18px}
+@media(max-width:900px){.shell{grid-template-columns:1fr}.sidebar{height:auto;position:relative;padding:12px;gap:10px}.brand{padding:5px 8px;border:0}.nav{display:flex;overflow:auto}.nav button{white-space:nowrap;padding:9px}.navlabel,.sidebar-foot{display:none}main{padding:20px 14px 45px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:1fr}.profile-layout,.calc-box{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.topbar{align-items:flex-start;flex-direction:column}.stats{gap:9px}.stat{padding:13px}.stat .value{font-size:22px}.form-grid,.profile-layout,.three,.calc-box{grid-template-columns:1fr}.form-grid .wide,.calc-box{grid-column:auto}.panel{padding:14px}.rg-row{grid-template-columns:1fr 1fr;gap:6px;padding-bottom:8px;border-bottom:1px solid #262f28}.rg-row-head{display:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar">
+ <div class="brand"><div class="brandmark"><div class="crest">V</div><div><h1>LOS SANTOS VAGOS</h1><small>ORGANIZATION LEDGER</small></div></div></div>
+ <div><div class="navlabel">Management</div><nav class="nav">
+  <button class="active" data-page="dashboard"><span class="ico">▦</span>Overview</button>
+  <button data-page="members"><span class="ico">♟</span>Members</button>
+  <button data-page="work"><span class="ico">▤</span>Work & Resources</button>
+  <button data-page="operations"><span class="ico">⚑</span>Operations</button>
+  <button data-page="treasury"><span class="ico">＄</span>Treasury</button>
+  <button data-page="reports"><span class="ico">▥</span>Reports</button>
+ </nav></div>
+ <div><div class="navlabel">Data management</div><nav class="nav">
+  <button id="backupBtn"><span class="ico">⇩</span>Backup data</button>
+  <button id="restoreBtn"><span class="ico">⇧</span>Restore backup</button>
+ </nav></div>
+ <div class="sidebar-foot">LOCAL DATABASE · SAVED IN THIS BROWSER<br><span id="saveStatus">All changes save automatically</span></div>
+</aside>
+<main>
+ <header class="topbar"><div><div class="eyebrow">Vagos leadership tools</div><h2 id="pageTitle">Organization Overview</h2></div><div class="top-actions"><button class="btn" id="quickLog">＋ Quick log</button><button class="btn primary" id="addMemberTop">＋ Register member</button></div></header>
+
+ <section class="page active" id="page-dashboard">
+  <div class="grid stats">
+   <div class="stat"><div class="label">Treasury balance</div><div class="value" id="statTreasury">$0</div><div class="hint">Opening + deposits − withdrawals</div></div>
+   <div class="stat"><div class="label">Registered members</div><div class="value" id="statMembers">0</div><div class="hint">Active and inactive profiles</div></div>
+   <div class="stat"><div class="label">Total member payouts</div><div class="value" id="statPaid">$0</div><div class="hint">Actual payments issued</div></div>
+   <div class="stat"><div class="label">Operations & Work</div><div class="value" id="statOpsWork">0 / 0</div><div class="hint">Operations / Work logs</div></div>
+  </div>
+  <div class="grid two">
+   <div class="panel"><div class="panel-head"><div><h3>Recent activity</h3><div class="sub">Latest entries across the organization</div></div><button class="btn small ghost" data-goto="work">View work</button></div><div id="recentActivity"></div></div>
+   <div class="panel"><div class="panel-head"><div><h3>Member activity leaders</h3><div class="sub">Ranked by recorded work and operations</div></div></div><div id="topMembers"></div></div>
+  </div>
+  <div class="panel"><div class="panel-head"><div><h3>Quick actions</h3><div class="sub">Keep the ledger up to date</div></div></div><div class="toolbar"><button class="btn primary" id="dashAddMember">＋ Register member</button><button class="btn" id="dashAddWork">＋ Record work</button><button class="btn" id="dashAddOp">＋ Log operation</button><button class="btn" data-goto="treasury">Open treasury →</button></div></div>
+ </section>
+
+ <section class="page" id="page-members">
+  <div class="panel"><div class="panel-head"><div><h3>Member directory</h3><div class="sub">Individual profiles, ranks, contribution history and payments</div></div><button class="btn primary" id="addMember">＋ Register member</button></div>
+   <div class="toolbar"><input class="search" id="memberSearch" placeholder="Search name, ID or rank…"><select id="rankFilter" class="search"><option value="">All ranks</option><option>Boss</option><option>Right Hand</option><option>Capo</option><option>Hermano</option><option>Pleb</option><option>Associate</option></select><select id="statusFilter" class="search"><option value="">All statuses</option><option>Active</option><option>Inactive</option></select></div>
+   <div id="memberTable"></div>
+  </div>
+ </section>
+
+ <section class="page" id="page-work">
+  <div class="panel"><div class="panel-head"><div><h3>Work & resource ledger</h3><div class="sub">Category-tailored logging for resource gathering, production, sales, crafting & payouts</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="manageRatesBtn">⚙ Resource & Prod Rates</button><button class="btn primary" id="addWork">＋ Record work</button></div></div>
+   <div class="toolbar"><input class="search" id="workSearch" placeholder="Search member, job or resource…"><select class="search" id="workTypeFilter"><option value="">All categories</option><option>Resource gathering</option><option>Production</option><option>Sales assignment</option><option>Crafting</option><option>Other</option></select><select class="search" id="workStatusFilter"><option value="">All work statuses</option><option>Pending</option><option>Completed</option></select><select class="search" id="workPayFilter"><option value="">All payment statuses</option><option>Paid</option><option>Partial</option><option>Unpaid</option></select></div><div id="workTable"></div>
+  </div>
+ </section>
+
+ <section class="page" id="page-operations">
+  <div class="panel"><div class="panel-head"><div><h3>Operations & heist register</h3><div class="sub">Track gross proceeds, cleaning fees, Vagos share, expenses and individual member payouts</div></div><button class="btn primary" id="addOperation">＋ Log operation</button></div><div id="operationTable"></div></div>
+ </section>
+
+ <section class="page" id="page-treasury">
+  <div class="treasury-hero">
+   <div>
+    <div class="bal-label">Current Available Treasury Balance</div>
+    <div class="bal-val" id="treasuryBalance">$0</div>
+    <div class="bal-formula" id="treasuryFormula">Opening Balance ($0) + Total Deposits ($0) − Total Withdrawals ($0)</div>
+   </div>
+   <div class="toolbar" style="margin:0">
+    <button class="btn" id="editOpeningBtn">⚙ Set Opening Balance</button>
+    <button class="btn primary" id="addMoney">＋ Record Deposit / Withdrawal</button>
+   </div>
+  </div>
+  <div class="grid stats">
+   <div class="stat"><div class="label">Opening balance</div><div class="value" id="treasuryOpening">$0</div><div class="hint">Pre-tracking funds on hand</div></div>
+   <div class="stat"><div class="label">Total deposits</div><div class="value pos" id="treasuryIncome">$0</div><div class="hint">Vagos shares & manual deposits</div></div>
+   <div class="stat"><div class="label">Total withdrawals</div><div class="value neg" id="treasuryExpense">$0</div><div class="hint">Payouts, expenses & withdrawals</div></div>
+   <div class="stat"><div class="label">Actual member payouts</div><div class="value" id="treasuryPayouts">$0</div><div class="hint">Work & operation payments</div></div>
+  </div>
+  <div class="panel"><div class="panel-head"><div><h3>Chronological Financial Ledger</h3><div class="sub">All deposits and withdrawals with running balance</div></div>
+   <div class="toolbar" style="margin:0"><input class="search" id="moneySearch" placeholder="Search description, member…"><select class="search" id="moneyTypeFilter"><option value="">All types</option><option>Deposit</option><option>Withdrawal</option></select></div>
+  </div><div id="moneyTable"></div></div>
+ </section>
+
+ <section class="page" id="page-reports">
+  <div class="panel">
+   <div class="panel-head"><div><h3>Reporting Period & Exports</h3><div class="sub">Filter financial totals and member performance by date range</div></div>
+    <div class="toolbar" style="margin:0">
+     <select class="search" id="reportPeriod">
+      <option value="all">All time</option>
+      <option value="current_month">Current month</option>
+      <option value="prev_month">Previous month</option>
+      <option value="custom">Custom date range</option>
+     </select>
+     <input type="date" class="search" id="reportStart" style="display:none;max-width:155px">
+     <input type="date" class="search" id="reportEnd" style="display:none;max-width:155px">
+     <button class="btn" id="exportCsv">Export report CSV</button>
+    </div>
+   </div>
+   <div class="grid stats" id="reportFinancialStats"></div>
+  </div>
+  <div class="panel"><div class="panel-head"><div><h3>Member Performance Breakdown</h3><div class="sub">Lifetime/period gross earnings, cleaning fees, Vagos contributions and actual compensation</div></div></div><div id="reportTable"></div></div>
+  <div class="panel"><div class="panel-head"><div><h3>Member Leaderboards</h3><div class="sub">Top contributors across key metrics in the selected period</div></div></div><div class="grid three" id="reportLeaderboards"></div></div>
+  <div class="panel"><div class="panel-head"><div><h3>Rank distribution</h3></div></div><div id="rankReport"></div></div>
+ </section>
+ <footer>VAGOS ORGANIZATION LEDGER · PRIVATE LEADERSHIP RECORDS · LOCAL STORAGE</footer>
+</main>
+</div>
+
+<div class="modal-backdrop" id="modalBackdrop"><div class="modal"><button class="close" id="closeModal">×</button><div id="modalContent"></div></div></div>
+<input type="file" id="restoreFile" accept=".json,application/json" hidden>
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body></html>
