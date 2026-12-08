@@ -120,6 +120,7 @@ function migrateDB(raw){
     remaining,
     paid,
     payStatus,
+    workStatus:w.workStatus||'Completed',
     source:w.source||(paid>0?'Vagos Treasury':'Unpaid'),
     notes:String(w.notes||'')
    };
@@ -185,8 +186,9 @@ function loadDB(){
 
 function save(){
  localStorage.setItem(KEY,JSON.stringify(db));
- document.getElementById('saveStatus').textContent='Saved locally · '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+ setCloudStatus('Changes queued for Supabase…');
  renderAll();
+ if(cloudUser)queueCloudSave();
 }
 
 function uid(prefix){return prefix+'-'+Date.now().toString(36).toUpperCase()+'-'+Math.random().toString(36).slice(2,5).toUpperCase()}
@@ -362,11 +364,12 @@ function viewMember(id){
 }
 
 function deleteMember(id){
- if(!confirm('Delete this member profile? Existing work, operation, and treasury records will remain safely in the ledger under "Deleted member".'))return;
- db.members=db.members.filter(m=>m.id!==id);
+ if(cloudRole!=='jefe'){toast('Only the Jefe can archive member profiles');return;}
+ if(!confirm('Archive this member profile? Existing work, operation, and treasury records will remain in the ledger.'))return;
+ const m=member(id);if(m)m.status='Inactive';
  save();
  closeModal();
- toast('Member profile deleted');
+ toast('Member profile archived');
 }
 
 function manageRatesForm(){
@@ -1695,6 +1698,256 @@ function renderDashboard(){
  document.getElementById('topMembers').innerHTML=top.length?top.map((x,i)=>`<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #2b342d"><b style="color:var(--green);width:18px">${i+1}</b><div style="flex:1"><b>${esc(x.m.name)}</b><div class="muted">${esc(x.m.rank)}</div></div><span class="pill gray">${x.n} logs</span></div>`).join(''):empty('No member activity yet');
 }
 
+// ================= SUPABASE CLOUD CONNECTION =================
+const SUPABASE_URL = 'https://zzvzmduetjwjmrtuxxkt.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_UbL6dhNdheynOHM6iEuzKw_G6LztkTZ';
+const cloud = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+ auth: { persistSession:true, autoRefreshToken:true, detectSessionInUrl:true }
+});
+let cloudRole = null;
+let cloudMemberId = null;
+let cloudUser = null;
+let cloudLoading = false;
+let cloudSaveQueue = Promise.resolve();
+const cloudIds = {members:new Map(),work:new Map(),operations:new Map(),money:new Map()};
+let knownRankKeys = new Set();
+
+function setCloudStatus(message, isError=false){
+ const el=document.getElementById('saveStatus');
+ if(el){el.textContent=message;el.style.color=isError?'#ff8b7b':'';}
+}
+function showAuthGate(show){
+ document.getElementById('authGate').classList.toggle('show',show);
+ document.querySelector('.shell').style.display=show?'none':'';
+}
+function appError(message){
+ const el=document.getElementById('authError');
+ if(el){el.textContent=message;el.style.display='block';}
+}
+function memberDbId(appId){return cloudIds.members.get(appId)||null;}
+function appMemberId(dbId, byDbId){return byDbId.get(dbId)||dbId;}
+function rankKey(memberId, rank, date){return `${memberId}|${rank}|${date}`;}
+
+async function loadCloudLedger(){
+ if(!cloudUser||cloudLoading)return;
+ cloudLoading=true;
+ setCloudStatus('Connecting to Supabase…');
+ try{
+  const [roleRes, memberRes]=await Promise.all([
+   cloud.rpc('get_my_role'), cloud.rpc('get_my_member_id')
+  ]);
+  if(roleRes.error)throw roleRes.error;
+  if(memberRes.error)throw memberRes.error;
+  cloudRole=roleRes.data;
+  cloudMemberId=memberRes.data;
+  if(!cloudRole)throw new Error('This login is not linked to an active member account. Ask the Jefe to check the user_accounts table.');
+
+  const queries = await Promise.all([
+   cloud.from('members').select('*'),
+   cloud.from('rank_history').select('*'),
+   cloud.from('work_assignments').select('*'),
+   cloud.from('work_assignment_members').select('*'),
+   cloud.from('work_assignment_items').select('*'),
+   cloud.from('operations').select('*'),
+   cloud.from('operation_participants').select('*'),
+   cloud.from('treasury_transactions').select('*'),
+   cloud.from('organization_settings').select('*').limit(1),
+   cloud.from('resource_rates').select('*'),
+   cloud.from('production_rates').select('*'),
+   cloud.from('sales_products').select('*'),
+   cloud.from('treasury_accounts').select('*')
+  ]);
+  const names=['members','rank history','work assignments','work assignment members','work assignment items','operations','operation participants','treasury transactions','organization settings','resource rates','production rates','sales products','treasury accounts'];
+  queries.forEach((r,i)=>{if(r.error)throw new Error(`Could not load ${names[i]}: ${r.error.message}`)});
+  const [members,ranks,works,workMembers,workItems,ops,opParts,txs,orgSettings,resourceRates,productionRates,salesProducts,treasuries]=queries.map(r=>r.data||[]);
+
+  const memberByUuid=new Map();
+  cloudIds.members.clear();
+  members.forEach(m=>{const appId=m.legacy_id||m.id;cloudIds.members.set(appId,m.id);memberByUuid.set(m.id,appId)});
+  knownRankKeys=new Set();
+  const ranksByMember=new Map();
+  ranks.forEach(r=>{
+   const appId=appMemberId(r.member_id,memberByUuid);
+   const date=r.effective_date;
+   const key=rankKey(appId,r.rank_name,date);knownRankKeys.add(key);
+   if(!ranksByMember.has(appId))ranksByMember.set(appId,[]);
+   ranksByMember.get(appId).push({rank:r.rank_name,date});
+  });
+  const appMembers=members.map(m=>({
+   id:m.legacy_id||m.id,name:m.full_name,code:m.callsign||'',rank:m.org_rank||'Associate',
+   status:m.status==='archived'?'Inactive':'Active',joined:m.joined_date,contact:m.contact||'',notes:m.notes||'',
+   created:m.created_at,rankHistory:ranksByMember.get(m.legacy_id||m.id)||[{rank:m.org_rank||'Associate',date:m.joined_date}]
+  }));
+
+  const workMembersByWork=new Map();
+  workMembers.forEach(x=>{if(!workMembersByWork.has(x.work_assignment_id))workMembersByWork.set(x.work_assignment_id,[]);workMembersByWork.get(x.work_assignment_id).push(x)});
+  const workItemsByWork=new Map();
+  workItems.forEach(x=>{if(!workItemsByWork.has(x.work_assignment_id))workItemsByWork.set(x.work_assignment_id,[]);workItemsByWork.get(x.work_assignment_id).push(x)});
+  cloudIds.work.clear();
+  const appWork=works.map(w=>{
+   const appId=w.legacy_id||w.id;cloudIds.work.set(appId,w.id);
+   const linked=workMembersByWork.get(w.id)||[];
+   const workerIds=linked.map(x=>appMemberId(x.member_id,memberByUuid));
+   const primary=appMemberId(w.primary_member_id,memberByUuid);
+   const items=(workItemsByWork.get(w.id)||[]).map(x=>({name:x.item_name,qty:Number(x.quantity),rate:Number(x.rate_per_unit),subtotal:Number(x.subtotal)}));
+   return {id:appId,memberId:primary,workerIds:workerIds.length?workerIds:(primary?[primary]:[]),workerCount:Number(w.worker_count||1),date:w.work_date,type:w.category,job:w.title,items,quantity:Number(w.quantity||0),unit:w.unit||'',ratePerUnit:Number(w.rate_per_unit||0),gross:Number(w.gross_amount||0),cleanPct:Number(w.cleaning_fee_pct||0),cleanFee:Number(w.cleaning_fee_amount||0),net:Number(w.net_amount||0),vagosPct:Number(w.vagos_share_pct||0),vagosShare:Number(w.vagos_share_amount||0),remaining:Number(w.remaining_amount||0),paid:Number(w.paid_amount||0),payStatus:w.payment_status||'Unpaid',workStatus:w.work_status||'Completed',source:w.payment_source||'Vagos Treasury',notes:w.notes||''};
+  });
+
+  const partsByOp=new Map();
+  opParts.forEach(x=>{if(!partsByOp.has(x.operation_id))partsByOp.set(x.operation_id,[]);partsByOp.get(x.operation_id).push(x)});
+  cloudIds.operations.clear();
+  const appOps=ops.map(o=>{
+   const appId=o.legacy_id||o.id;cloudIds.operations.set(appId,o.id);
+   return {id:appId,name:o.name,type:o.operation_type,date:o.operation_date,outcome:o.outcome,gross:Number(o.gross_earnings||0),cleanPct:Number(o.cleaning_fee_pct||0),cleanFee:Number(o.cleaning_fee_amount||0),net:Number(o.net_earnings||0),vagosPct:Number(o.vagos_share_pct||0),vagosShare:Number(o.vagos_share_amount||0),remaining:Number(o.remaining_amount||0),expenses:Number(o.expenses||0),expensesPaidFromTreasury:Boolean(o.expenses_paid_from_treasury),participants:(partsByOp.get(o.id)||[]).map(p=>({memberId:appMemberId(p.member_id,memberByUuid),role:p.role_label||'',payout:Number(p.payout_amount||0),paidFromTreasury:Boolean(p.paid_from_treasury)})),notes:o.notes||''};
+  });
+
+  cloudIds.money.clear();
+  const appMoney=txs.map(t=>{
+   const appId=t.legacy_id||t.id;cloudIds.money.set(appId,t.id);
+   return {id:appId,date:t.tx_date,type:t.tx_type,category:t.category,amount:Number(t.amount),description:t.description||'',memberId:t.member_id?appMemberId(t.member_id,memberByUuid):'',notes:t.notes||'',linkedId:t.source_kind==='manual'?'':(t.source_ref_id||''),linkedKind:t.source_kind==='manual'?'':(t.source_kind||'')};
+  });
+  const mainTreasury=treasuries.find(t=>t.name==='Main Vagos Treasury')||treasuries[0];
+  const org=orgSettings[0]||{};
+  const fresh={version:3,settings:{openingBalance:Number(mainTreasury?.opening_balance||0),resourceRates:resourceRates.map(x=>({name:x.resource_name,rate:Number(x.rate_per_unit)})),productionRates:productionRates.map(x=>({name:x.product_name,rate:Number(x.rate_per_unit),unit:x.unit_label})),salesProducts:salesProducts.map(x=>({name:x.product_name,unit:x.unit_label})),orgName:org.org_name||'Los Santos Vagos'},members:appMembers,work:appWork,operations:appOps,money:appMoney};
+  db=migrateDB(fresh);
+  localStorage.setItem(KEY,JSON.stringify(db));
+  applyCloudPermissions();
+  showAuthGate(false);
+  document.getElementById('userBadge').textContent=`${cloudUser.email||'Signed in'} · ${cloudRole}`;
+  renderAll();
+  setCloudStatus('Connected · synced with Supabase');
+ }catch(err){
+  setCloudStatus('Supabase connection error',true);
+  showAuthGate(true);
+  appError(err.message||String(err));
+ }finally{cloudLoading=false;}
+}
+
+function applyCloudPermissions(){
+ const readOnly=cloudRole==='member';
+ document.body.classList.toggle('read-only',readOnly);
+ document.body.classList.toggle('leadership-role',cloudRole==='leadership');
+ ['addMember','addMemberTop','dashAddMember'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=cloudRole==='jefe'?'':'none';});
+ if(readOnly)toast('Read-only member access');
+}
+
+async function syncCloudLedger(){
+ if(!cloudUser||!cloudRole)return;
+ if(!['jefe','leadership'].includes(cloudRole))throw new Error('Your account has read-only access.');
+ const memberRows=cloudRole==='jefe'?db.members.map(m=>({
+  ...(cloudIds.members.has(m.id)?{id:cloudIds.members.get(m.id)}:{}),legacy_id:m.id,full_name:m.name,callsign:m.code||'',org_rank:m.rank||'Associate',status:m.status==='Inactive'?'archived':'active',joined_date:m.joined||today(),contact:m.contact||'',notes:m.notes||'',created_at:m.created||undefined,updated_at:new Date().toISOString()
+ })):[];
+ if(memberRows.length){
+  const {data,error}=await cloud.from('members').upsert(memberRows,{onConflict:'id'}).select('id,legacy_id');
+  if(error)throw new Error('Members save failed: '+error.message);
+  (data||[]).forEach(x=>cloudIds.members.set(x.legacy_id||x.id,x.id));
+ }
+ const memberUuidByApp=new Map([...cloudIds.members.entries()].map(([k,v])=>[k,v]));
+ const uuidForMember=id=>memberUuidByApp.get(id)||null;
+ // Append only rank changes; the schema intentionally keeps rank history as an audit trail.
+ const newRanks=[];
+ if(cloudRole==='jefe')db.members.forEach(m=>(m.rankHistory||[]).forEach(r=>{
+  const key=rankKey(m.id,r.rank,r.date||m.joined||today());
+  if(!knownRankKeys.has(key)&&uuidForMember(m.id)){newRanks.push({member_id:uuidForMember(m.id),rank_name:r.rank,effective_date:r.date||m.joined||today()});knownRankKeys.add(key);}
+ }));
+ if(newRanks.length){const {error}=await cloud.from('rank_history').insert(newRanks);if(error)throw new Error('Rank history save failed: '+error.message);}
+
+ // Remove records deleted in the app. Member rows are archived, never hard-deleted.
+ async function deleteMissing(table,idMap,currentIds){
+  const keep=new Set(currentIds);
+  const gone=[...idMap.entries()].filter(([appId])=>!keep.has(appId));
+  const dbIds=gone.map(([,dbId])=>dbId);
+  if(dbIds.length){const {error}=await cloud.from(table).delete().in('id',dbIds);if(error)throw new Error(`${table} delete failed: ${error.message}`);gone.forEach(([appId])=>idMap.delete(appId));}
+ }
+ await deleteMissing('work_assignments',cloudIds.work,db.work.map(x=>x.id));
+ await deleteMissing('operations',cloudIds.operations,db.operations.map(x=>x.id));
+ await deleteMissing('treasury_transactions',cloudIds.money,db.money.map(x=>x.id));
+
+ const workRows=db.work.map(w=>({
+  ...(cloudIds.work.has(w.id)?{id:cloudIds.work.get(w.id)}:{}),legacy_id:w.id,primary_member_id:uuidForMember(w.memberId),work_date:w.date||today(),category:w.type||'Other',title:w.job||'',quantity:Number(w.quantity||0),unit:w.unit||'',rate_per_unit:Number(w.ratePerUnit||0),worker_count:Math.max(1,Number(w.workerCount||workWorkers(w).length||1)),gross_amount:Number(w.gross||0),cleaning_fee_pct:Number(w.cleanPct||0),cleaning_fee_amount:Number(w.cleanFee||0),net_amount:Number(w.net||0),vagos_share_pct:Number(w.vagosPct||0),vagos_share_amount:Number(w.vagosShare||0),remaining_amount:Number(w.remaining||0),paid_amount:Number(w.paid||0),work_status:w.workStatus||'Completed',payment_status:w.payStatus||'Unpaid',payment_source:w.source||'Vagos Treasury',notes:w.notes||'',updated_at:new Date().toISOString()
+ }));
+ if(workRows.length){const {data,error}=await cloud.from('work_assignments').upsert(workRows,{onConflict:'id'}).select('id,legacy_id');if(error)throw new Error('Work save failed: '+error.message);(data||[]).forEach(x=>cloudIds.work.set(x.legacy_id||x.id,x.id));}
+ const workDbIds=[...cloudIds.work.values()];
+ if(workDbIds.length){
+  const {error:delErr}=await cloud.from('work_assignment_members').delete().in('work_assignment_id',workDbIds);if(delErr)throw new Error('Work member links update failed: '+delErr.message);
+  const {error:itemDelErr}=await cloud.from('work_assignment_items').delete().in('work_assignment_id',workDbIds);if(itemDelErr)throw new Error('Work item update failed: '+itemDelErr.message);
+ }
+ const workerRows=[];const itemRows=[];
+ db.work.forEach(w=>{
+  const workId=cloudIds.work.get(w.id);if(!workId)return;
+  workWorkers(w).forEach(mid=>{const memberId=uuidForMember(mid);if(memberId)workerRows.push({work_assignment_id:workId,member_id:memberId,payout_amount:round2(Number(w.paid||0)/Math.max(1,workWorkers(w).length))});});
+  (w.items||[]).forEach(it=>itemRows.push({work_assignment_id:workId,item_name:it.name,quantity:Number(it.qty||0),rate_per_unit:Number(it.rate||0),subtotal:Number(it.subtotal||0)}));
+ });
+ if(workerRows.length){const {error}=await cloud.from('work_assignment_members').insert(workerRows);if(error)throw new Error('Work member links save failed: '+error.message);}
+ if(itemRows.length){const {error}=await cloud.from('work_assignment_items').insert(itemRows);if(error)throw new Error('Work items save failed: '+error.message);}
+
+ const opRows=db.operations.map(o=>({
+  ...(cloudIds.operations.has(o.id)?{id:cloudIds.operations.get(o.id)}:{}),legacy_id:o.id,name:o.name,operation_type:o.type||'Heist',operation_date:o.date||today(),outcome:o.outcome||'Success',gross_earnings:Number(o.gross||0),cleaning_fee_pct:Number(o.cleanPct||0),cleaning_fee_amount:Number(o.cleanFee||0),net_earnings:Number(o.net||0),vagos_share_pct:Number(o.vagosPct||0),vagos_share_amount:Number(o.vagosShare||0),remaining_amount:Number(o.remaining||0),expenses:Number(o.expenses||0),expenses_paid_from_treasury:Boolean(o.expensesPaidFromTreasury),notes:o.notes||'',updated_at:new Date().toISOString()
+ }));
+ if(opRows.length){const {data,error}=await cloud.from('operations').upsert(opRows,{onConflict:'id'}).select('id,legacy_id');if(error)throw new Error('Operations save failed: '+error.message);(data||[]).forEach(x=>cloudIds.operations.set(x.legacy_id||x.id,x.id));}
+ const opDbIds=[...cloudIds.operations.values()];
+ if(opDbIds.length){const {error}=await cloud.from('operation_participants').delete().in('operation_id',opDbIds);if(error)throw new Error('Operation participants update failed: '+error.message);}
+ const participantRows=[];
+ db.operations.forEach(o=>(o.participants||[]).forEach(p=>{const operationId=cloudIds.operations.get(o.id),memberId=uuidForMember(p.memberId);if(operationId&&memberId)participantRows.push({operation_id:operationId,member_id:memberId,role_label:p.role||'',payout_amount:Number(p.payout||0),paid_from_treasury:p.paidFromTreasury!==false});}));
+ if(participantRows.length){const {error}=await cloud.from('operation_participants').insert(participantRows);if(error)throw new Error('Operation participants save failed: '+error.message);}
+
+ const treasuryResult=await cloud.from('treasury_accounts').select('id,name').eq('name','Main Vagos Treasury').maybeSingle();
+ if(treasuryResult.error)throw new Error('Treasury lookup failed: '+treasuryResult.error.message);
+ if(treasuryResult.data){const {error}=await cloud.from('treasury_accounts').update({opening_balance:Number(db.settings.openingBalance||0)}).eq('id',treasuryResult.data.id);if(error)throw new Error('Treasury balance save failed: '+error.message);}
+ const txRows=db.money.map(t=>({
+  ...(cloudIds.money.has(t.id)?{id:cloudIds.money.get(t.id)}:{}),legacy_id:t.id,treasury_account_id:treasuryResult.data?.id,tx_date:t.date||today(),tx_type:normalizeTxType(t.type),category:t.category||'General',amount:Number(t.amount||0),description:t.description||'',member_id:t.memberId?uuidForMember(t.memberId):null,notes:t.notes||'',source_kind:t.linkedKind||'manual',source_ref_id:t.linkedId||t.id
+ }));
+ if(txRows.length){const {data,error}=await cloud.from('treasury_transactions').upsert(txRows,{onConflict:'id'}).select('id,legacy_id');if(error)throw new Error('Treasury transactions save failed: '+error.message);(data||[]).forEach(x=>cloudIds.money.set(x.legacy_id||x.id,x.id));}
+ const orgRes=await cloud.from('organization_settings').select('id').limit(1).maybeSingle();
+ if(orgRes.error)throw new Error('Organization settings lookup failed: '+orgRes.error.message);
+ if(orgRes.data){const {error}=await cloud.from('organization_settings').update({updated_at:new Date().toISOString()}).eq('id',orgRes.data.id);if(error)throw new Error('Organization settings update failed: '+error.message);}
+ if(db.settings.resourceRates?.length){const rows=db.settings.resourceRates.map(x=>({resource_name:x.name,rate_per_unit:Number(x.rate||0)}));const {error}=await cloud.from('resource_rates').upsert(rows,{onConflict:'resource_name'});if(error)throw new Error('Resource rates save failed: '+error.message);}
+ if(db.settings.productionRates?.length){const rows=db.settings.productionRates.map(x=>({product_name:x.name,rate_per_unit:Number(x.rate||0),unit_label:x.unit||'units'}));const {error}=await cloud.from('production_rates').upsert(rows,{onConflict:'product_name'});if(error)throw new Error('Production rates save failed: '+error.message);}
+ if(db.settings.salesProducts?.length){const rows=db.settings.salesProducts.map(x=>({product_name:x.name,unit_label:x.unit||'units'}));const {error}=await cloud.from('sales_products').upsert(rows,{onConflict:'product_name'});if(error)throw new Error('Sales products save failed: '+error.message);}
+}
+
+function queueCloudSave(){
+ cloudSaveQueue=cloudSaveQueue.then(async()=>{
+  setCloudStatus('Syncing to Supabase…');
+  await syncCloudLedger();
+  setCloudStatus('Saved to Supabase · '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}));
+ }).catch(err=>{
+  console.error('Supabase sync failed:',err);
+  setCloudStatus('Sync failed — '+err.message,true);
+  toast('Cloud save failed: '+err.message);
+ });
+ return cloudSaveQueue;
+}
+
+async function initCloudApp(){
+ document.getElementById('loginForm').onsubmit=async e=>{
+  e.preventDefault();
+  const button=e.target.querySelector('button[type="submit"]');button.disabled=true;button.textContent='Signing in…';
+  const email=document.getElementById('loginEmail').value.trim();
+  const password=document.getElementById('loginPassword').value;
+  const {data,error}=await cloud.auth.signInWithPassword({email,password});
+  button.disabled=false;button.textContent='Sign in';
+  if(error){appError(error.message);return;}
+  cloudUser=data.user;await loadCloudLedger();
+ };
+ document.getElementById('forgotPassword').onclick=async()=>{
+  const email=document.getElementById('loginEmail').value.trim();
+  if(!email){appError('Enter your email address first.');return;}
+  const {error}=await cloud.auth.resetPasswordForEmail(email,{redirectTo:'https://mendoo-12.github.io/Vagos_Ledger/'});
+  appError(error?error.message:'Password reset email sent. Check your inbox.');
+ };
+ document.getElementById('logoutBtn').onclick=async()=>{await cloud.auth.signOut();cloudUser=null;cloudRole=null;showAuthGate(true);};
+ const {data:{session}}=await cloud.auth.getSession();
+ if(session){cloudUser=session.user;await loadCloudLedger();}else{showAuthGate(true);setCloudStatus('Sign in to connect');}
+ cloud.auth.onAuthStateChange((event,sessionNow)=>{
+  if(event==='SIGNED_OUT'){cloudUser=null;cloudRole=null;showAuthGate(true);return;}
+  if(sessionNow&&sessionNow.user&&(!cloudUser||cloudUser.id!==sessionNow.user.id)){
+   cloudUser=sessionNow.user;setTimeout(()=>loadCloudLedger(),0);
+  }
+ });
+}
+// ================= END SUPABASE CLOUD CONNECTION =================
+
 function renderAll(){
  renderDashboard();
  renderMembers();
@@ -1764,4 +2017,4 @@ document.getElementById('exportCsv').onclick=()=>{
  URL.revokeObjectURL(url);
 };
 
-renderAll();
+initCloudApp();
