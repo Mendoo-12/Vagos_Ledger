@@ -1923,7 +1923,7 @@ function queueCloudSave(){
 // Members sign in with a username. Supabase Auth still uses its email/password
 // endpoint internally, so usernames are mapped to a reserved, non-deliverable
 // email domain. No real email inbox is needed or used.
-const LOGIN_EMAIL_DOMAIN = 'vagos-ledger.invalid';
+const LOGIN_EMAIL_DOMAIN = 'vagos.invalid';
 function usernameToAuthEmail(rawUsername){
  const username=String(rawUsername||'').trim().toLowerCase();
  if(!/^[a-z0-9][a-z0-9._-]{0,31}$/.test(username)){
