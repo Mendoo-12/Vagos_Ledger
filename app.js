@@ -1943,6 +1943,12 @@ if (txRows.length) {
   });
 }
 
+ if(orgRes.error)throw new Error('Organization settings lookup failed: '+orgRes.error.message);
+ if(orgRes.data){const {error}=await cloud.from('organization_settings').update({updated_at:new Date().toISOString()}).eq('id',orgRes.data.id);if(error)throw new Error('Organization settings update failed: '+error.message);}
+ if(db.settings.resourceRates?.length){const rows=db.settings.resourceRates.map(x=>({resource_name:x.name,rate_per_unit:Number(x.rate||0)}));const {error}=await cloud.from('resource_rates').upsert(rows,{onConflict:'resource_name'});if(error)throw new Error('Resource rates save failed: '+error.message);}
+ if(db.settings.productionRates?.length){const rows=db.settings.productionRates.map(x=>({product_name:x.name,rate_per_unit:Number(x.rate||0),unit_label:x.unit||'units'}));const {error}=await cloud.from('production_rates').upsert(rows,{onConflict:'product_name'});if(error)throw new Error('Production rates save failed: '+error.message);}
+ if(db.settings.salesProducts?.length){const rows=db.settings.salesProducts.map(x=>({product_name:x.name,unit_label:x.unit||'units'}));const {error}=await cloud.from('sales_products').upsert(rows,{onConflict:'product_name'});if(error)throw new Error('Sales products save failed: '+error.message);}
+}
 
 function queueCloudSave(){
  cloudSaveQueue=cloudSaveQueue.then(async()=>{
