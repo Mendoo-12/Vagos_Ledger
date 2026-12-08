@@ -1916,13 +1916,44 @@ async function syncCloudLedger() {
   db.operations.forEach(o => (o.participants || []).forEach(p => { const operationId = cloudIds.operations.get(o.id), memberId = uuidForMember(p.memberId); if (operationId && memberId) participantRows.push({ operation_id: operationId, member_id: memberId, role_label: p.role || '', payout_amount: Number(p.payout || 0), paid_from_treasury: p.paidFromTreasury !== false }); }));
   if (participantRows.length) { const { error } = await cloud.from('operation_participants').insert(participantRows); if (error) throw new Error('Operation participants save failed: ' + error.message); }
 
-  const treasuryResult = await cloud.from('treasury_accounts').select('id,name').eq('name', 'Main Vagos Treasury').maybeSingle();
-  if (treasuryResult.error) throw new Error('Treasury lookup failed: ' + treasuryResult.error.message);
-  if (treasuryResult.data) { const { error } = await cloud.from('treasury_accounts').update({ opening_balance: Number(db.settings.openingBalance || 0) }).eq('id', treasuryResult.data.id); if (error) throw new Error('Treasury balance save failed: ' + error.message); }
-  const txRows = db.money.map(t => ({
-    ...(cloudIds.money.has(t.id) ? { id: cloudIds.money.get(t.id) } : {}), legacy_id: t.id, treasury_account_id: treasuryResult.data?.id, tx_date: t.date || today(), tx_type: normalizeTxType(t.type), category: t.category || 'General', amount: Number(t.amount || 0), description: t.description || '', member_id: t.memberId ? uuidForMember(t.memberId) : null, notes: t.notes || '', source_kind: t.linkedKind || 'manual', source_ref_id: t.linkedId || t.id
-  }));
 
+  const treasuryResult = await cloud
+    .from('treasury_accounts')
+    .select('id,name')
+    .eq('name', 'Main Vagos Treasury')
+    .maybeSingle();
+
+  if (treasuryResult.error) {
+    throw new Error('Treasury lookup failed: ' + treasuryResult.error.message);
+  }
+
+  if (!treasuryResult.data) {
+    throw new Error('Main Vagos Treasury account was not found. Create it in Supabase first.');
+  }
+
+  const { error: balanceError } = await cloud
+    .from('treasury_accounts')
+    .update({ opening_balance: Number(db.settings.openingBalance || 0) })
+    .eq('id', treasuryResult.data.id);
+
+  if (balanceError) {
+    throw new Error('Treasury balance save failed: ' + balanceError.message);
+  }
+
+  const txRows = db.money.map(t => ({
+    ...(cloudIds.money.has(t.id) ? { id: cloudIds.money.get(t.id) } : {}),
+    legacy_id: t.id,
+    treasury_account_id: treasuryResult.data.id,
+    tx_date: t.date || today(),
+    tx_type: normalizeTxType(t.type),
+    category: t.category || 'General',
+    amount: Number(t.amount || 0),
+    description: t.description || '',
+    member_id: t.memberId ? uuidForMember(t.memberId) : null,
+    notes: t.notes || '',
+    source_kind: t.linkedKind || 'manual',
+    source_ref_id: t.linkedId || t.id
+  }));
 
   if (txRows.length) {
     const safeTxRows = txRows.map(row => ({
@@ -1943,6 +1974,28 @@ async function syncCloudLedger() {
       cloudIds.money.set(x.legacy_id || x.id, x.id);
     });
   }
+
+  const orgRes = await cloud
+    .from('organization_settings')
+    .select('id')
+    .limit(1)
+    .maybeSingle();
+
+  if (orgRes.error) {
+    throw new Error('Organization settings lookup failed: ' + orgRes.error.message);
+  }
+
+  if (orgRes.data) {
+    const { error } = await cloud
+      .from('organization_settings')
+      .update({ updated_at: new Date().toISOString() })
+      .eq('id', orgRes.data.id);
+
+    if (error) {
+      throw new Error('Organization settings update failed: ' + error.message);
+    }
+  }
+
 
 
   if (orgRes.error) throw new Error('Organization settings lookup failed: ' + orgRes.error.message);
