@@ -1,5 +1,5 @@
 const KEY='vagos_org_ledger_v1';
-const ranks=['Boss','Right Hand','Caitan','Hermano','Pleb','Associate'];
+const ranks=['Boss','Right Hand','Capo','Hermano','Pleb','Associate'];
 const DEFAULT_RESOURCE_RATES=[
  {name:'Coca leaves',rate:20},
  {name:'Chemicals',rate:35},
@@ -1830,9 +1830,14 @@ function applyCloudPermissions(){
 async function syncCloudLedger(){
  if(!cloudUser||!cloudRole)return;
  if(!['jefe','leadership'].includes(cloudRole))throw new Error('Your account has read-only access.');
- const memberRows=cloudRole==='jefe'?db.members.map(m=>({
-  id:cloudIds.members.get(m.id)||crypto.randomUUID(),legacy_id:m.id,full_name:m.name,callsign:m.code||'',org_rank:m.rank||'Associate',status:m.status==='Inactive'?'archived':'active',joined_date:m.joined||today(),contact:m.contact||'',notes:m.notes||'',created_at:m.created||undefined,updated_at:new Date().toISOString()
- })):[];
+ const memberRows=cloudRole==='jefe'?db.members.map(m=>{
+  const existingDbId=cloudIds.members.get(m.id);
+  const row={legacy_id:m.id,full_name:m.name,callsign:m.code||'',org_rank:m.rank||'Associate',status:m.status==='Inactive'?'archived':'active',joined_date:m.joined||today(),contact:m.contact||'',notes:m.notes||'',created_at:m.created||undefined,updated_at:new Date().toISOString()};
+  // Preserve UUIDs for existing records; omit id for new records so PostgreSQL
+  // applies the column DEFAULT gen_random_uuid() instead of receiving null.
+  if(existingDbId) row.id=existingDbId;
+  return row;
+ }) :[];
  if(memberRows.length){
   const {data,error}=await cloud.from('members').upsert(memberRows,{onConflict:'id'}).select('id,legacy_id');
   if(error)throw new Error('Members save failed: '+error.message);
