@@ -1944,7 +1944,10 @@ async function initCloudApp(){
   if(errorBox)errorBox.style.display='none';
   try{
    const email=usernameToAuthEmail(username);
-   const {data,error}=await cloud.auth.signInWithPassword({email,password});
+   const {data,error}=await cloud.auth.signInWithPassword({
+  email: usernameToAuthEmail(username),
+  password
+});
    if(error){
     const message=error.message==='Invalid login credentials'
      ? 'Username or password is incorrect. Check the username assigned by the Jefe.'
