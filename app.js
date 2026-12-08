@@ -1,5 +1,5 @@
 const KEY='vagos_org_ledger_v1';
-const ranks=['Boss','Right Hand','Capo','Hermano','Pleb','Associate'];
+const ranks=['Boss','Right Hand','Capitan','Hermano','Pleb','Associate'];
 const DEFAULT_RESOURCE_RATES=[
  {name:'Coca leaves',rate:20},
  {name:'Chemicals',rate:35},
