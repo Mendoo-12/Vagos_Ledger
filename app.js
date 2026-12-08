@@ -356,20 +356,44 @@ function viewMember(id){
  <div class="panel" style="box-shadow:none"><h3>Work assignments (${w.length})</h3>${w.length?`<div class="table-wrap"><table><thead><tr><th>Date</th><th>Job / Resource</th><th>Qty</th><th>Gross / Value</th><th>Clean / Vagos</th><th>Paid</th><th>Status</th></tr></thead><tbody>${w.slice().reverse().map(x=>`<tr><td>${dateFmt(x.date)}</td><td>${esc(x.job)}<div class="muted">${esc(x.type)}</div></td><td>${Number(x.quantity||0)} ${esc(x.unit||'')}</td><td>${money(x.gross)}</td><td>${x.type==='Resource gathering'?'<span class="muted">Buyback</span>':`${money(x.cleanFee)} / <span class="pos">${money(x.vagosShare)}</span>`}</td><td>${money(x.paid)}</td><td><span class="pill ${x.workStatus==='Pending'?'gold':'gray'}">${esc(x.workStatus||'Completed')}</span><div class="muted">${esc(x.payStatus||'Unpaid')}</div></td></tr>`).join('')}</tbody></table></div>`:empty('No work recorded yet')}</div>
  <div class="panel" style="box-shadow:none"><h3>Operation participation (${ops.length})</h3>${ops.length?`<div class="table-wrap"><table><thead><tr><th>Date</th><th>Operation</th><th>Outcome</th><th>Role</th><th>Payout</th></tr></thead><tbody>${ops.slice().reverse().map(o=>{let p=o.participants.find(p=>p.memberId===id);return `<tr><td>${dateFmt(o.date)}</td><td>${esc(o.name)}</td><td><span class="pill ${o.outcome==='Failed'?'red':'gray'}">${esc(o.outcome)}</span></td><td>${esc(p.role||'Participant')}</td><td>${money(p.payout)}</td></tr>`}).join('')}</tbody></table></div>`:empty('No operations recorded yet')}</div>
  <div class="panel" style="box-shadow:none"><h3>Member transaction history (${txs.length})</h3>${txs.length?`<div class="table-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Description</th><th>Amount</th></tr></thead><tbody>${txs.map(t=>`<tr><td>${dateFmt(t.date)}</td><td><span class="pill ${t.type==='Withdrawal'?'red':''}">${esc(t.type)}</span></td><td>${esc(t.category)}</td><td>${esc(t.description||'—')}</td><td class="${t.type==='Withdrawal'?'neg':'pos'}">${t.type==='Withdrawal'?'−':'+'}${money(t.amount)}</td></tr>`).join('')}</tbody></table></div>`:empty('No direct treasury transactions linked to this member')}</div>
- <div class="form-actions"><button class="btn danger" id="deleteProfile">Delete profile</button><button class="btn primary" id="profileWork">＋ Log work</button><button class="btn" id="profileOp">＋ Log operation</button></div>`);
+ <div class="form-actions"><button class="btn danger" id="deleteProfile">Permanently delete member</button><button class="btn primary" id="profileWork">＋ Log work</button><button class="btn" id="profileOp">＋ Log operation</button></div>`);
  document.getElementById('editProfile').onclick=()=>memberForm(m);
  document.getElementById('deleteProfile').onclick=()=>deleteMember(id);
  document.getElementById('profileWork').onclick=()=>workForm(id);
  document.getElementById('profileOp').onclick=()=>operationForm(id);
 }
 
-function deleteMember(id){
- if(cloudRole!=='jefe'){toast('Only the Jefe can archive member profiles');return;}
- if(!confirm('Archive this member profile? Existing work, operation, and treasury records will remain in the ledger.'))return;
- const m=member(id);if(m)m.status='Inactive';
- save();
- closeModal();
- toast('Member profile archived');
+async function deleteMember(id){
+ if(cloudRole!=='jefe'){toast('Only the Jefe can permanently delete members');return;}
+ const m=member(id);if(!m)return;
+ const linkedWork=db.work.filter(w=>w.memberId===id||(w.workerIds||[]).includes(id)).length;
+ const linkedOps=db.operations.filter(o=>(o.participants||[]).some(p=>p.memberId===id)).length;
+ const linkedTx=db.money.filter(t=>t.memberId===id).length;
+ const message=`PERMANENTLY DELETE ${m.name.toUpperCase()}?
+
+This cannot be undone. The member and rank history will be deleted. Their links to ${linkedWork} work assignment(s), ${linkedOps} operation(s), and ${linkedTx} treasury transaction(s) will be removed, but the shared work, operation, and treasury records will remain.
+
+Continue?`;
+ if(!confirm(message))return;
+ const dbId=memberDbId(id);
+ if(!dbId){toast('Cannot find this member’s Supabase ID. Refresh and try again.');return;}
+ const btn=document.getElementById('deleteProfile');if(btn){btn.disabled=true;btn.textContent='Deleting…';}
+ try{
+  const {error}=await cloud.rpc('delete_member_completely',{target_member_id:dbId});
+  if(error)throw new Error(error.message);
+  db.members=db.members.filter(x=>x.id!==id);
+  db.work=db.work.map(w=>({...w,memberId:w.memberId===id?'':w.memberId,workerIds:(w.workerIds||[]).filter(mid=>mid!==id)}));
+  db.operations=db.operations.map(o=>({...o,participants:(o.participants||[]).filter(p=>p.memberId!==id)}));
+  db.money=db.money.map(t=>t.memberId===id?{...t,memberId:''}:t);
+  cloudIds.members.delete(id);
+  save();
+  closeModal();
+  toast(`${m.name} permanently deleted`);
+ }catch(err){
+  console.error('Member deletion failed:',err);
+  toast('Delete failed: '+err.message);
+  if(btn){btn.disabled=false;btn.textContent='Permanently delete member';}
+ }
 }
 
 function manageRatesForm(){
