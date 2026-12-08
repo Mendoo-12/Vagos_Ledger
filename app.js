@@ -1717,8 +1717,9 @@ function setCloudStatus(message, isError=false){
  if(el){el.textContent=message;el.style.color=isError?'#ff8b7b':'';}
 }
 function showAuthGate(show){
- document.getElementById('authGate').classList.toggle('show',show);
- document.querySelector('.shell').style.display=show?'none':'';
+ // Login gate removed in public-link mode; keep the ledger visible.
+ const shell=document.querySelector('.shell');
+ if(shell)shell.style.display='';
 }
 function appError(message){
  const el=document.getElementById('authError');
@@ -1733,14 +1734,10 @@ async function loadCloudLedger(){
  cloudLoading=true;
  setCloudStatus('Connecting to Supabase…');
  try{
-  const [roleRes, memberRes]=await Promise.all([
-   cloud.rpc('get_my_role'), cloud.rpc('get_my_member_id')
-  ]);
-  if(roleRes.error)throw roleRes.error;
-  if(memberRes.error)throw memberRes.error;
-  cloudRole=roleRes.data;
-  cloudMemberId=memberRes.data;
-  if(!cloudRole)throw new Error('This login is not linked to an active member account. Ask the Jefe to check the user_accounts table.');
+  // Public-link mode: Supabase anonymous access is treated as full ledger access.
+  // Database RLS policies must be configured for the anon role using the companion SQL file.
+  cloudRole='jefe';
+  cloudMemberId=null;
 
   const queries = await Promise.all([
    cloud.from('members').select('*'),
@@ -1813,8 +1810,7 @@ async function loadCloudLedger(){
   localStorage.setItem(KEY,JSON.stringify(db));
   applyCloudPermissions();
   showAuthGate(false);
-  const signedInName=(cloudUser.email||'').split('@')[0]||'Signed in';
-  document.getElementById('userBadge').textContent=`${signedInName} · ${cloudRole}`;
+  document.getElementById('userBadge').textContent=`${cloudUser.email||'Signed in'} · ${cloudRole}`;
   renderAll();
   setCloudStatus('Connected · synced with Supabase');
  }catch(err){
@@ -1920,53 +1916,16 @@ function queueCloudSave(){
  return cloudSaveQueue;
 }
 
-// Members sign in with a username. Supabase Auth still uses its email/password
-// endpoint internally, so usernames are mapped to a reserved, non-deliverable
-// email domain. No real email inbox is needed or used.
-const LOGIN_EMAIL_DOMAIN = 'vagos.invalid';
-function usernameToAuthEmail(rawUsername){
- const username=String(rawUsername||'').trim().toLowerCase();
- if(!/^[a-z0-9][a-z0-9._-]{0,31}$/.test(username)){
-  throw new Error('Use 1–32 characters: letters, numbers, periods, underscores or hyphens. The first character must be a letter or number.');
- }
- return `${username}@${LOGIN_EMAIL_DOMAIN}`;
-}
-
 async function initCloudApp(){
- document.getElementById('loginForm').onsubmit=async e=>{
-  e.preventDefault();
-  const button=e.target.querySelector('button[type="submit"]');
-  const originalText=button.textContent;
-  button.disabled=true;button.textContent='Signing in…';
-  const username=document.getElementById('loginUsername').value;
-  const password=document.getElementById('loginPassword').value;
-  const errorBox=document.getElementById('authError');
-  if(errorBox)errorBox.style.display='none';
-  try{
-   const email=usernameToAuthEmail(username);
-   const {data,error}=await cloud.auth.signInWithPassword({
-  email: usernameToAuthEmail(username),
-  password
-});
-   if(error){
-    const message=error.message==='Invalid login credentials'
-     ? 'Username or password is incorrect. Check the username assigned by the Jefe.'
-     : error.message;
-    appError(message);return;
-   }
-   cloudUser=data.user;await loadCloudLedger();
-  }catch(err){appError(err.message||String(err));}
-  finally{button.disabled=false;button.textContent=originalText;}
- };
- document.getElementById('logoutBtn').onclick=async()=>{await cloud.auth.signOut();cloudUser=null;cloudRole=null;showAuthGate(true);};
- const {data:{session}}=await cloud.auth.getSession();
- if(session){cloudUser=session.user;await loadCloudLedger();}else{showAuthGate(true);setCloudStatus('Sign in to connect');}
- cloud.auth.onAuthStateChange((event,sessionNow)=>{
-  if(event==='SIGNED_OUT'){cloudUser=null;cloudRole=null;showAuthGate(true);return;}
-  if(sessionNow&&sessionNow.user&&(!cloudUser||cloudUser.id!==sessionNow.user.id)){
-   cloudUser=sessionNow.user;setTimeout(()=>loadCloudLedger(),0);
-  }
- });
+ // No login screen or account session. Anyone with the site URL can access the ledger.
+ cloudUser={email:'Shared-link access'};
+ cloudRole='jefe';
+ document.body.classList.remove('read-only','leadership-role');
+ document.getElementById('userBadge').textContent='Shared-link access';
+ const logout=document.getElementById('logoutBtn');
+ if(logout)logout.style.display='none';
+ showAuthGate(false);
+ await loadCloudLedger();
 }
 // ================= END SUPABASE CLOUD CONNECTION =================
 

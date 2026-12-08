@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Vagos Organization Ledger</title>
+<title>Vagos Organization Ledger v3 — GTA V Vagos Palette</title>
 <style>
 :root{--bg:#0e100d;--panel:#171a14;--panel2:#20251b;--line:#333b28;--text:#f4f5ee;--muted:#a2ab98;--green:#f2d000;--green2:#c4a600;--red:#d45748;--gold:#ffe63b;--shadow:0 18px 50px #0007}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% -12%,#4a3e08 0,#1d2212 24%,transparent 44%),var(--bg);color:var(--text);font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
@@ -44,36 +44,9 @@ footer{color:#6f7c72;font-size:10px;text-align:center;padding:18px}
 @media(max-width:900px){.shell{grid-template-columns:1fr}.sidebar{height:auto;position:relative;padding:12px;gap:10px}.brand{padding:5px 8px;border:0}.nav{display:flex;overflow:auto}.nav button{white-space:nowrap;padding:9px}.navlabel,.sidebar-foot{display:none}main{padding:20px 14px 45px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:1fr}.profile-layout,.calc-box{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.topbar{align-items:flex-start;flex-direction:column}.stats{gap:9px}.stat{padding:13px}.stat .value{font-size:22px}.form-grid,.profile-layout,.three,.calc-box{grid-template-columns:1fr}.form-grid .wide,.calc-box{grid-column:auto}.panel{padding:14px}.rg-row{grid-template-columns:1fr 1fr;gap:6px;padding-bottom:8px;border-bottom:1px solid #262f28}.rg-row-head{display:none}}
 
-#authGate{display:none;position:fixed;inset:0;z-index:9999;background:radial-gradient(ellipse at 15% -12%,#4a3e08 0,#1d2212 24%,#0e100d 65%);align-items:center;justify-content:center;padding:20px}
-#authGate.show{display:flex}
-.auth-card{width:min(420px,100%);background:#171a14;border:1px solid #424b31;border-radius:16px;padding:28px;box-shadow:0 18px 50px #0009}
-.auth-card h2{margin:0 0 6px;font-size:23px;color:#f2d000}.auth-card p{color:#a2ab98;margin:0 0 22px}
-.auth-card label{display:block;color:#a2ab98;margin:12px 0 6px}.auth-card input{width:100%;padding:12px;border-radius:8px;border:1px solid #424b31;background:#0e100d;color:#f4f5ee}
-.auth-card button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:8px;background:#f2d000;color:#171a14;font-weight:800}
-.auth-help{font-size:11px!important;line-height:1.5;margin:14px 0 0!important;color:#a2ab98!important}
-#authError{display:none;color:#ff8b7b;background:#3a211d;padding:10px;border-radius:8px;margin-top:12px;overflow-wrap:anywhere}
-#userBadge{color:#a2ab98;font-size:11px;margin-right:8px}
-.read-only #quickLog,.read-only #addMemberTop,.read-only #backupBtn,.read-only #restoreBtn,.read-only .page .btn{display:none!important}
-.read-only .top-actions{display:flex!important}
-.read-only #logoutBtn{display:inline-block!important}
-.leadership-role #addMember,.leadership-role #addMemberTop,.leadership-role #dashAddMember{display:none!important}
-.leadership-role #editProfile,.leadership-role #deleteProfile{display:none!important}
 </style>
 </head>
 <body>
-<div id="authGate" class="show">
- <form class="auth-card" id="loginForm">
-  <h2>LOS SANTOS VAGOS</h2>
-  <p>Organization Ledger · Secure Supabase sign-in</p>
-  <label for="loginUsername">Username</label>
-  <input id="loginUsername" type="text" inputmode="text" autocapitalize="none" spellcheck="false" autocomplete="username" required maxlength="32" placeholder="e.g. chuy">
-  <label for="loginPassword">Password</label>
-  <input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Your password">
-  <button type="submit">Sign in</button>
-  <p class="auth-help">No email needed. If you forget your password, contact the Jefe to have it reset.</p>
-  <div id="authError"></div>
- </form>
-</div>
 <div class="shell">
 <aside class="sidebar">
  <div class="brand"><div class="brandmark"><div class="crest">V</div><div><h1>LOS SANTOS VAGOS</h1><small>ORGANIZATION LEDGER</small></div></div></div>
@@ -92,7 +65,7 @@ footer{color:#6f7c72;font-size:10px;text-align:center;padding:18px}
  <div class="sidebar-foot">SUPABASE CLOUD DATABASE<br><span id="saveStatus">All changes save automatically</span></div>
 </aside>
 <main>
- <header class="topbar"><div><div class="eyebrow">Vagos leadership tools</div><h2 id="pageTitle">Organization Overview</h2></div><div class="top-actions"><span id="userBadge"></span><button class="btn" id="logoutBtn">Sign out</button><button class="btn" id="quickLog">＋ Quick log</button><button class="btn primary" id="addMemberTop">＋ Register member</button></div></header>
+ <header class="topbar"><div><div class="eyebrow">Vagos leadership tools</div><h2 id="pageTitle">Organization Overview</h2></div><div class="top-actions"><span id="userBadge">Shared-link access</span><button class="btn" id="logoutBtn" style="display:none">Sign out</button><button class="btn" id="quickLog">＋ Quick log</button><button class="btn primary" id="addMemberTop">＋ Register member</button></div></header>
 
  <section class="page active" id="page-dashboard">
   <div class="grid stats">
