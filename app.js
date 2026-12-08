@@ -1918,10 +1918,10 @@ function queueCloudSave(){
 
 async function initCloudApp(){
  // No login screen or account session. Anyone with the site URL can access the ledger.
- cloudUser={email:'Shared-link access'};
+ cloudUser={email:''};
  cloudRole='jefe';
  document.body.classList.remove('read-only','leadership-role');
- document.getElementById('userBadge').textContent='Shared-link access';
+ document.getElementById('userBadge').textContent='';
  const logout=document.getElementById('logoutBtn');
  if(logout)logout.style.display='none';
  showAuthGate(false);
