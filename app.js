@@ -34,6 +34,19 @@ function blankDB() {
 
 function round2(n) { return Math.round((Number(n) || 0) * 100) / 100 }
 
+function roundMoney(n) {
+  return Math.round(Number(n) || 0);
+}
+
+function splitMoney(total, count, index) {
+  const amount = Math.max(0, roundMoney(total));
+  const workers = Math.max(1, Math.floor(Number(count) || 1));
+  const base = Math.floor(amount / workers);
+  const remainder = amount % workers;
+
+  return base + (index < remainder ? 1 : 0);
+}
+
 function normalizeTxType(t) {
   if (t === 'Income' || t === 'Deposit') return 'Deposit';
   if (t === 'Expense' || t === 'Withdrawal') return 'Withdrawal';
@@ -194,9 +207,13 @@ function save() {
 function uid(prefix) { return prefix + '-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 5).toUpperCase() }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])) }
 function money(n) {
-  const val = round2(n);
+  const val = roundMoney(n);
   const sign = val < 0 ? '-' : '';
-  return sign + '$' + Math.abs(val).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+  return sign + '$' + Math.abs(val).toLocaleString('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0
+  });
 }
 function dateFmt(d) { if (!d) return '—'; return new Date(d + 'T00:00:00').toLocaleDateString() }
 function today() { return new Date().toISOString().slice(0, 10) }
@@ -226,14 +243,24 @@ function workMemberPortion(w, id) {
 }
 
 function calcSplit(gross, cleanPct, vagosPct) {
-  const g = Math.max(0, round2(gross));
+  const g = Math.max(0, roundMoney(gross));
   const cp = Math.min(100, Math.max(0, Number(cleanPct) || 0));
   const vp = Math.min(100, Math.max(0, Number(vagosPct) || 0));
-  const cleanFee = round2(g * (cp / 100));
-  const net = round2(g - cleanFee);
-  const vagosShare = round2(net * (vp / 100));
-  const remaining = round2(net - vagosShare);
-  return { gross: g, cleanPct: cp, cleanFee, net, vagosPct: vp, vagosShare, remaining };
+
+  const cleanFee = roundMoney(g * (cp / 100));
+  const net = g - cleanFee;
+  const vagosShare = roundMoney(net * (vp / 100));
+  const remaining = net - vagosShare;
+
+  return {
+    gross: g,
+    cleanPct: cp,
+    cleanFee,
+    net,
+    vagosPct: vp,
+    vagosShare,
+    remaining
+  };
 }
 
 function upsertLinkedTx({ linkedId, linkedKind, date, type, category, amount, description, memberId, notes }) {
@@ -1209,15 +1236,13 @@ function operationForm(pre = '', existing = null) {
     const exp = Number(document.getElementById('opExpenses').value || 0);
     const split = calcSplit(g, cp, vp);
     const rows = [...document.querySelectorAll('.participant-row')].filter(r => r.querySelector('[name="p_member"]').value);
-    const pool = Math.max(0, round2(split.remaining - exp));
-    const each = rows.length ? round2(pool / rows.length) : 0;
-    let assigned = 0;
-    rows.forEach((r, i) => {
-      const input = r.querySelector('.op-payout-input');
-      const amount = i === rows.length - 1 ? round2(pool - assigned) : each;
-      input.value = amount > 0 ? amount : '';
-      assigned = round2(assigned + amount);
-    });
+    const pool = Math.max(0, split.remaining - roundMoney(exp));
+
+rows.forEach((r, i) => {
+  const input = r.querySelector('.op-payout-input');
+  const amount = splitMoney(pool, rows.length, i);
+  input.value = amount > 0 ? amount : '';
+});
   }
 
   function updateOpPreview() {
