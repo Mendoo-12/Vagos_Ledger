@@ -785,10 +785,10 @@ function workForm(pre = '', existing = null) {
       const name = sel.value === '__custom__' ? customInput.value.trim() : sel.value;
       const qty = Math.max(0, Number(row.querySelector('.rg-qty').value || 0));
       const rate = Math.max(0, round2(row.querySelector('.rg-rate').value || 0));
-      const subtotal = round2(qty * rate);
+      const subtotal = roundMoney(qty * rate);
       row.querySelector('.rg-line-total').textContent = money(subtotal);
       totalQty += qty;
-      totalCost = round2(totalCost + subtotal);
+      totalCost = roundMoney(totalCost + subtotal);
       if (name && (qty > 0 || rate > 0)) {
         items.push({ name, qty, rate, subtotal });
       }
@@ -801,13 +801,13 @@ function workForm(pre = '', existing = null) {
     const qty = Math.max(0, Number(prodQtyEl.value || 0));
     const ratePerUnit = Math.max(0, round2(prodRateEl.value || 0));
     const unit = (prodUnitEl.value || 'units').trim();
-    const totalPay = round2(qty * ratePerUnit);
+    const totalPay = roundMoney(qty * ratePerUnit);
     const coIds = [...prodCoWorkersEl.querySelectorAll('.prod-coworker-sel')].map(s => s.value).filter(Boolean);
     const typedCount = Math.max(1, Math.floor(Number(prodWorkerCountEl.value || 1)));
     const primaryId = document.getElementById('wkPrimaryMember').value;
     const uniqueIds = [...new Set([primaryId, ...coIds].filter(Boolean))];
     const workerCount = Math.max(typedCount, uniqueIds.length || 1, 1);
-    const perWorkerPay = round2(totalPay / workerCount);
+    const perWorkerPay = roundMoney(totalPay / workerCount);
     return { productName, qty, ratePerUnit, unit, totalPay, workerCount, perWorkerPay, workerIds: uniqueIds };
   }
 
@@ -815,7 +815,7 @@ function workForm(pre = '', existing = null) {
     const productName = salesSelEl.value === '__custom__' ? salesCustomEl.value.trim() : salesSelEl.value;
     const qty = Math.max(0, Number(salesQtyEl.value || 0));
     const unit = (salesUnitEl.value || 'units').trim();
-    const dirtyCash = Math.max(0, round2(salesDirtyEl.value || 0));
+    const dirtyCash = Math.max(0, roundMoney(salesDirtyEl.value || 0));
     const cleanPct = Math.min(100, Math.max(0, Number(salesCleanPctEl.value || 0)));
     const vagosPct = Math.min(100, Math.max(0, Number(salesVagosPctEl.value || 0)));
     const c = calcSplit(dirtyCash, cleanPct, vagosPct);
@@ -1294,10 +1294,10 @@ rows.forEach((r, i) => {
   document.getElementById('opForm').onsubmit = e => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const gross = round2(f.get('gross'));
+    const gross = roundMoney(f.get('gross'));
     const cleanPct = Number(f.get('cleanPct'));
     const vagosPct = Number(f.get('vagosPct'));
-    const expenses = round2(f.get('expenses'));
+    const expenses = roundMoney(f.get('expenses'));
     const expensesPaidFromTreasury = Boolean(f.get('expensesPaidFromTreasury'));
 
     if (gross < 0 || expenses < 0) { alert('Gross earnings and expenses cannot be negative.'); return }
@@ -1306,7 +1306,7 @@ rows.forEach((r, i) => {
     const participants = [...document.querySelectorAll('.participant-row')].map(r => ({
       memberId: r.querySelector('[name="p_member"]').value,
       role: r.querySelector('[name="p_role"]').value.trim(),
-      payout: round2(r.querySelector('[name="payout"]').value || 0),
+      payout: roundMoney(r.querySelector('[name="payout"]').value || 0),
       paidFromTreasury: r.querySelector('[name="p_treasury"]').checked
     })).filter(p => p.memberId);
 
@@ -1413,7 +1413,7 @@ function openingBalanceForm() {
  </form>`);
   document.getElementById('openingForm').onsubmit = e => {
     e.preventDefault();
-    const val = round2(new FormData(e.target).get('openingBalance'));
+    const val = roundMoney(new FormData(e.target).get('openingBalance'));
     if (isNaN(val)) { alert('Enter a valid number.'); return }
     db.settings.openingBalance = val;
     save();
@@ -1925,7 +1925,21 @@ async function syncCloudLedger() {
   const workerRows = []; const itemRows = [];
   db.work.forEach(w => {
     const workId = cloudIds.work.get(w.id); if (!workId) return;
-    workWorkers(w).forEach(mid => { const memberId = uuidForMember(mid); if (memberId) workerRows.push({ work_assignment_id: workId, member_id: memberId, payout_amount: round2(Number(w.paid || 0) / Math.max(1, workWorkers(w).length)) }); });
+    const validWorkers = workWorkers(w)
+  .map(mid => uuidForMember(mid))
+  .filter(Boolean);
+
+validWorkers.forEach((memberId, index) => {
+  workerRows.push({
+    work_assignment_id: workId,
+    member_id: memberId,
+    payout_amount: splitMoney(
+      w.paid || 0,
+      validWorkers.length,
+      index
+    )
+  });
+});
     (w.items || []).forEach(it => itemRows.push({ work_assignment_id: workId, item_name: it.name, quantity: Number(it.qty || 0), rate_per_unit: Number(it.rate || 0), subtotal: Number(it.subtotal || 0) }));
   });
   if (workerRows.length) { const { error } = await cloud.from('work_assignment_members').insert(workerRows); if (error) throw new Error('Work member links save failed: ' + error.message); }
