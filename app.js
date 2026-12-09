@@ -130,7 +130,7 @@ function migrateDB(raw) {
       const cleanPct = o.cleanPct !== undefined ? Number(o.cleanPct) : 5;
       const cleanFee = o.cleanFee !== undefined ? round2(o.cleanFee) : round2(gross * (cleanPct / 100));
       const net = o.net !== undefined ? round2(o.net) : round2(gross - cleanFee);
-      const vagosPct = o.vagosPct !== undefined ? Number(o.vagosPct) : 35;
+      const vagosPct = o.vagosPct !== undefined ? Number(o.vagosPct) : 30;
       const vagosShare = o.vagosShare !== undefined ? round2(o.vagosShare) : round2(net * (vagosPct / 100));
       const remaining = o.remaining !== undefined ? round2(o.remaining) : round2(net - vagosShare);
       const participants = Array.isArray(o.participants) ? o.participants.map(p => ({
@@ -1190,7 +1190,7 @@ function operationForm(pre = '', existing = null) {
  <div class="field"><label>Outcome *</label><select name="outcome">${['Success', 'Failed', 'Abandoned', 'In Progress', 'Other'].map(o => `<option ${op?.outcome === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
  <div class="field"><label>Total gross earnings ($)</label><input name="gross" id="opGross" type="number" min="0" step="0.01" value="${op ? op.gross : 0}"></div>
  <div class="field"><label>Cleaning fee (%)</label><input name="cleanPct" id="opCleanPct" type="number" min="0" max="100" step="0.01" value="${op ? op.cleanPct : 5}"></div>
- <div class="field"><label>Vagos organization share (% of net)</label><input name="vagosPct" id="opVagosPct" type="number" min="0" max="100" step="0.01" value="${op ? op.vagosPct : 35}"></div>
+ <div class="field"><label>Vagos organization share (% of net)</label><input name="vagosPct" id="opVagosPct" type="number" min="0" max="100" step="0.01" value="${op ? op.vagosPct : 30}"></div>
  <div class="field"><label>Additional expenses ($)</label><div style="display:flex;gap:8px;align-items:center"><input name="expenses" id="opExpenses" type="number" min="0" step="0.01" value="${op ? op.expenses : 0}"><label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);white-space:nowrap"><input type="checkbox" name="expensesPaidFromTreasury" ${op?.expensesPaidFromTreasury ? 'checked' : ''}> From Treasury</label></div></div>
  <div class="calc-box">
   <div class="calc-item"><span>Cleaning fee</span><strong id="opCalcClean">$0</strong></div>
