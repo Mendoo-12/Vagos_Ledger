@@ -3,7 +3,8 @@ const ranks = ['Boss', 'Right Hand', 'Capo', 'Hermano', 'Pleb', 'Associate'];
 const DEFAULT_RESOURCE_RATES = [
   { name: 'Coca leaves', rate: 20 },
   { name: 'Chemicals', rate: 35 },
-  { name: 'Corn', rate: 100 }
+  { name: 'Corn', rate: 100 },
+  { name: 'Car Parts', rate: 60 }
 ];
 const DEFAULT_PRODUCTION_RATES = [
   { name: 'Coke (bags)', rate: 30, unit: 'bags' },
