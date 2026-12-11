@@ -1430,6 +1430,7 @@ function moneyForm(existing = null) {
   <div class="field"><label>Transaction type *</label><select name="type"><option ${(tx?.type || 'Deposit') === 'Deposit' ? 'selected' : ''}>Deposit</option><option ${tx?.type === 'Withdrawal' ? 'selected' : ''}>Withdrawal</option></select></div>
   <div class="field"><label>Amount ($) *</label><input name="amount" type="number" min="0.01" step="0.01" value="${tx ? tx.amount : ''}" required></div>
   <div class="field"><label>Associated member (optional)</label><select name="memberId"><option value="">None</option>${memberOptions(tx?.memberId || '', true)}</select></div>
+  <div class="field wide"><label>Financial classification</label><select name="financialClass"><option value="normal" ${tx?.category !== 'Internal transfer' ? 'selected' : ''}>Income / expense</option><option value="transfer" ${tx?.category === 'Internal transfer' ? 'selected' : ''}>Internal transfer (exclude from performance)</option></select></div>
   <div class="field wide"><label>Description / reason *</label><input name="description" required value="${esc(tx?.description || '')}" placeholder="e.g. Weapon stockpile purchase, territory tribute, stash deposit"></div>
   <div class="field wide"><label>Leadership notes (optional)</label><textarea name="notes" placeholder="Additional context or authorization details">${esc(tx?.notes || '')}</textarea></div>
  </div><div class="form-actions">${tx && !tx.linkedId ? `<button type="button" class="btn danger" id="delTxBtn" style="margin-right:auto">Delete</button>` : ''}<button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn primary">${tx ? 'Update transaction' : 'Save transaction'}</button></div></form>`);
@@ -1464,7 +1465,7 @@ function moneyForm(existing = null) {
       id: tx ? tx.id : uid('TX'),
       date: f.get('date'),
       type,
-      category: tx?.category || (type === 'Deposit' ? 'Manual deposit' : 'Manual withdrawal'),
+      category: f.get('financialClass') === 'transfer' ? 'Internal transfer' : (tx?.category && !['Internal transfer', 'Manual deposit', 'Manual withdrawal'].includes(tx.category) ? tx.category : (type === 'Deposit' ? 'Manual deposit' : 'Manual withdrawal')),
       amount,
       description: f.get('description').trim(),
       memberId: f.get('memberId') || '',
@@ -1557,7 +1558,42 @@ function treasuryTotals() {
   return { opening, deposits, withdrawals, balance };
 }
 
+function computeTreasuryPerformance(transactions, period, now = new Date()) {
+  const dateKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (period === 'week') start.setDate(start.getDate() - (start.getDay()+6)%7);
+  if (period === 'month') start.setDate(1);
+  let income = 0, expenses = 0, count = 0;
+  for (const tx of transactions) {
+    if (String(tx.category || '').trim().toLowerCase() === 'internal transfer') continue;
+    if (period !== 'all' && (!tx.date || tx.date < dateKey(start) || tx.date > dateKey(now))) continue;
+    const amount = Number(tx.amount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    if (tx.type === 'Deposit') income += amount;
+    else if (tx.type === 'Withdrawal') expenses += amount;
+    else continue;
+    count++;
+  }
+  income = roundMoney(income); expenses = roundMoney(expenses);
+  return {income, expenses, net: income-expenses, count};
+}
+function renderTreasuryPerformance() {
+  const el = id => document.getElementById(id);
+  const r = computeTreasuryPerformance(db.money, el('performancePeriod').value);
+  el('performanceIncome').textContent = money(r.income);
+  el('performanceExpenses').textContent = money(r.expenses);
+  el('performanceNet').textContent = (r.net > 0 ? '+' : '') + money(r.net);
+  const cls = r.net > 0 ? 'perf-good' : r.net < 0 ? 'perf-bad' : '';
+  el('performanceNet').className = cls;
+  el('performanceStatus').className = cls;
+  el('performanceStatus').textContent = !r.count ? 'No financial activity in this period' : r.net > 0 ? '▲ Vagos is making money' : r.net < 0 ? '▼ Vagos is losing money' : '— Vagos is breaking even';
+  const max = Math.max(r.income,r.expenses,1);
+  el('performanceIncomeBar').style.width = `${100*r.income/max}%`;
+  el('performanceExpenseBar').style.width = `${100*r.expenses/max}%`;
+}
+
 function renderMoney() {
+  renderTreasuryPerformance();
   const t = treasuryTotals();
   const actualMemberPayouts = round2(
     db.work.reduce((s, x) => s + round2(x.paid || 0), 0) +
@@ -2080,6 +2116,7 @@ function renderAll() {
 
 ['memberSearch', 'rankFilter', 'statusFilter'].forEach(id => document.getElementById(id).addEventListener('input', renderMembers));
 ['workSearch', 'workTypeFilter', 'workStatusFilter', 'workPayFilter'].forEach(id => document.getElementById(id).addEventListener('input', renderWork));
+document.getElementById('performancePeriod').addEventListener('change', renderTreasuryPerformance);
 ['moneySearch', 'moneyTypeFilter'].forEach(id => document.getElementById(id).addEventListener('input', renderMoney));
 ['reportPeriod', 'reportStart', 'reportEnd'].forEach(id => document.getElementById(id).addEventListener('input', renderReports));
 

@@ -49,7 +49,7 @@ footer{color:#6f7c72;font-size:10px;text-align:center;padding:18px}
 .read-only .top-actions{display:flex!important}
 .leadership-role #addMember,.leadership-role #addMemberTop,.leadership-role #dashAddMember{display:none!important}
 .leadership-role #editProfile,.leadership-role #deleteProfile{display:none!important}
-</style>
+.perf-track{height:10px;background:#111713;border-radius:6px;overflow:hidden;margin:5px 0 10px}.perf-track div{height:100%;width:0;background:var(--green);border-radius:6px}#performanceExpenseBar{background:var(--red)}.perf-good{color:#83d49a}.perf-bad{color:#f0a49a}</style>
 </head>
 <body>
 <div class="shell">
@@ -121,6 +121,7 @@ footer{color:#6f7c72;font-size:10px;text-align:center;padding:18px}
    <div class="stat"><div class="label">Total withdrawals</div><div class="value neg" id="treasuryExpense">$0</div><div class="hint">Payouts, expenses & withdrawals</div></div>
    <div class="stat"><div class="label">Actual member payouts</div><div class="value" id="treasuryPayouts">$0</div><div class="hint">Work & operation payments</div></div>
   </div>
+  <div class="panel"><div class="panel-head"><div><h3>Financial Performance</h3><div class="sub">Treasury cash income versus spending</div></div><select class="search" id="performancePeriod" aria-label="Performance period"><option value="week">This week</option><option value="month">This month</option><option value="all" selected>All time</option></select></div><div class="grid three"><div class="mini-stat"><span>Total income</span><strong id="performanceIncome" class="pos">$0</strong></div><div class="mini-stat"><span>Total expenses</span><strong id="performanceExpenses" class="neg">$0</strong></div><div class="mini-stat"><span>Net cash flow</span><strong id="performanceNet">$0</strong></div></div><div class="sub" style="margin-top:12px">Income</div><div class="perf-track"><div id="performanceIncomeBar"></div></div><div class="sub">Expenses</div><div class="perf-track"><div id="performanceExpenseBar"></div></div><div id="performanceStatus" role="status" style="font-weight:800;font-size:16px;margin-top:14px"></div><div class="sub">Opening balance, unpaid obligations and marked internal transfers are excluded. Other manual transactions count.</div></div>
   <div class="panel"><div class="panel-head"><div><h3>Chronological Financial Ledger</h3><div class="sub">All deposits and withdrawals with running balance</div></div>
    <div class="toolbar" style="margin:0"><input class="search" id="moneySearch" placeholder="Search description, member…"><select class="search" id="moneyTypeFilter"><option value="">All types</option><option>Deposit</option><option>Withdrawal</option></select></div>
   </div><div id="moneyTable"></div></div>
