@@ -54,6 +54,40 @@ function normalizeTxType(t) {
   return 'Deposit';
 }
 
+// Work is a draft until completed and paid (or partially paid).
+function workCanPost(w) {
+  return (w.workStatus || 'Completed') === 'Completed'
+    && ['Paid', 'Partial'].includes(w.payStatus)
+    && ['Vagos Treasury', 'Direct from remaining'].includes(w.source)
+    && (w.payStatus !== 'Partial' || Number(w.paid) > 0);
+}
+
+function workTreasuryAmounts(w) {
+  if (!workCanPost(w)) return { deposit: 0, withdrawal: 0 };
+  return {
+    deposit: Math.max(0, round2(w.vagosShare)),
+    withdrawal: w.source === 'Vagos Treasury' ? workActualPaid(w) : 0
+  };
+}
+
+function workActualPaid(w) {
+  return workCanPost(w) ? Math.max(0, round2(w.paid)) : 0;
+}
+
+// Older versions posted shares even on pending/unpaid entries. Remove only
+// invalid automatic work transactions, never manual transactions or operations.
+function removeInvalidWorkTransactions(ledger) {
+  const byId = new Map(ledger.work.map(w => [w.id, w]));
+  return ledger.money.filter(tx => {
+    const w = byId.get(tx.linkedId);
+    if (!w) return true;
+    const amounts = workTreasuryAmounts(w);
+    if (tx.linkedKind === 'work_vagos_share') return amounts.deposit > 0;
+    if (tx.linkedKind === 'work_member_payout') return amounts.withdrawal > 0;
+    return true;
+  });
+}
+
 function migrateDB(raw) {
   const base = blankDB();
   if (!raw || typeof raw !== 'object') return base;
@@ -185,6 +219,7 @@ function migrateDB(raw) {
       linkedKind: tx.linkedKind || ''
     })) : []
   };
+  out.money = removeInvalidWorkTransactions(out);
   return out;
 }
 
@@ -236,9 +271,9 @@ function workMemberPortion(w, id) {
   const div = Math.max(1, Number(w.workerCount || workers.length || 1));
   return {
     gross: round2((w.gross || 0) / div),
-    paid: round2((w.paid || 0) / div),
+    paid: round2(workActualPaid(w) / div),
     qty: round2(Number(w.quantity || 0) / div),
-    vagos: round2((w.vagosShare || 0) / div),
+    vagos: round2(workTreasuryAmounts(w).deposit / div),
     clean: round2((w.cleanFee || 0) / div)
   };
 }
@@ -362,8 +397,8 @@ function viewMember(id) {
 
   const workGross = w.reduce((s, x) => s + round2(x.gross || 0), 0);
   const workClean = w.reduce((s, x) => s + round2(x.cleanFee || 0), 0);
-  const workVagos = w.reduce((s, x) => s + round2(x.vagosShare || 0), 0);
-  const workPaid = w.reduce((s, x) => s + round2(x.paid || 0), 0);
+  const workVagos = w.reduce((s, x) => s + workTreasuryAmounts(x).deposit, 0);
+  const workPaid = w.reduce((s, x) => s + workActualPaid(x), 0);
   const qty = w.reduce((s, x) => s + Number(x.quantity || 0), 0);
   const opPayouts = ops.reduce((s, x) => s + round2(x.participants.find(p => p.memberId === id)?.payout || 0), 0);
   const totalReceived = round2(workPaid + opPayouts);
@@ -381,8 +416,8 @@ function viewMember(id) {
  </div>
  <div class="panel" style="margin-top:15px;box-shadow:none"><div class="panel-head"><h3>Member details</h3><span class="sub">Joined ${dateFmt(m.joined)}</span></div><div class="sub">Contact: ${esc(m.contact || '—')}<br>Notes: ${esc(m.notes || '—')}</div></div>
  <div class="panel" style="box-shadow:none"><h3>Rank history</h3><div class="sub">${(m.rankHistory || []).map(x => `${esc(x.rank)} — ${dateFmt(x.date)}`).join('<br>') || 'No history recorded'}</div></div>
- <div class="panel" style="box-shadow:none"><h3>Work assignments (${w.length})</h3>${w.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Job / Resource</th><th>Qty</th><th>Gross / Value</th><th>Clean / Vagos</th><th>Paid</th><th>Status</th></tr></thead><tbody>${w.slice().reverse().map(x => `<tr><td>${dateFmt(x.date)}</td><td>${esc(x.job)}<div class="muted">${esc(x.type)}</div></td><td>${Number(x.quantity || 0)} ${esc(x.unit || '')}</td><td>${money(x.gross)}</td><td>${x.type === 'Resource gathering' ? '<span class="muted">Buyback</span>' : `${money(x.cleanFee)} / <span class="pos">${money(x.vagosShare)}</span>`}</td><td>${money(x.paid)}</td><td><span class="pill ${x.workStatus === 'Pending' ? 'gold' : 'gray'}">${esc(x.workStatus || 'Completed')}</span><div class="muted">${esc(x.payStatus || 'Unpaid')}</div></td></tr>`).join('')}</tbody></table></div>` : empty('No work recorded yet')}</div>
- <div class="panel" style="box-shadow:none"><h3>Operation participation (${ops.length})</h3>${ops.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Operation</th><th>Outcome</th><th>Role</th><th>Payout</th></tr></thead><tbody>${ops.slice().reverse().map(o => { let p = o.participants.find(p => p.memberId === id); return `<tr><td>${dateFmt(o.date)}</td><td>${esc(o.name)}</td><td><span class="pill ${o.outcome === 'Failed' ? 'red' : 'gray'}">${esc(o.outcome)}</span></td><td>${esc(p.role || 'Participant')}</td><td>${money(p.payout)}</td></tr>` }).join('')}</tbody></table></div>` : empty('No operations recorded yet')}</div>
+ <div class="panel" style="box-shadow:none"><h3>Work assignments (${w.length})</h3>${w.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Job / Resource</th><th>Qty</th><th>Gross / Value</th><th>Clean / Vagos</th><th>Paid</th><th>Status</th></tr></thead><tbody>${w.slice().reverse().map(x => `<tr><td>${dateFmt(x.date)}</td><td>${esc(x.job)}<div class="muted">${esc(x.type)}</div></td><td>${Number(x.quantity || 0)} ${esc(x.unit || '')}</td><td>${money(x.gross)}</td><td>${x.type === 'Resource gathering' ? '<span class="muted">Buyback</span>' : `${money(x.cleanFee)} / <span class="pos">${money(x.vagosShare)}</span>`}</td><td>${money(workActualPaid(x))}</td><td><span class="pill ${x.workStatus === 'Pending' ? 'gold' : 'gray'}">${esc(x.workStatus || 'Completed')}</span><div class="muted">${esc(x.payStatus || 'Unpaid')}</div></td></tr>`).join('')}</tbody></table></div>` : empty('No work recorded yet')}</div>
+ <div class="panel" style="box-shadow:none"><h3>Operation participation (${ops.length})</h3>${ops.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Operation</th><th>Outcome</th><th>Role</th><th>Payout</th></tr></thead><tbody>${ops.slice().reverse().map(o => { let p = o.participants.find(p => p.memberId === id); return `<tr><td>${dateFmt(o.date)}</td><td>${esc(o.name)}</td><td><span class="pill ${o.outcome === 'Failed' ? 'red' : 'gray'}">${esc(o.outcome)}</span></td><td>${esc(p.role || 'Participant')}</td><td>${money(p.payout)}<div class="muted">${p.paidFromTreasury ? 'Vagos Treasury' : 'Cash from job'}</div></td></tr>` }).join('')}</tbody></table></div>` : empty('No operations recorded yet')}</div>
  <div class="panel" style="box-shadow:none"><h3>Member transaction history (${txs.length})</h3>${txs.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Description</th><th>Amount</th></tr></thead><tbody>${txs.map(t => `<tr><td>${dateFmt(t.date)}</td><td><span class="pill ${t.type === 'Withdrawal' ? 'red' : ''}">${esc(t.type)}</span></td><td>${esc(t.category)}</td><td>${esc(t.description || '—')}</td><td class="${t.type === 'Withdrawal' ? 'neg' : 'pos'}">${t.type === 'Withdrawal' ? '−' : '+'}${money(t.amount)}</td></tr>`).join('')}</tbody></table></div>` : empty('No direct treasury transactions linked to this member')}</div>
  <div class="form-actions"><button class="btn danger" id="deleteProfile">Permanently delete member</button><button class="btn primary" id="profileWork">＋ Log work</button><button class="btn" id="profileOp">＋ Log operation</button></div>`);
   document.getElementById('editProfile').onclick = () => memberForm(m);
@@ -732,7 +767,7 @@ function workForm(pre = '', existing = null) {
   <div class="calc-box std-only" id="stdCalcBox">
    <div class="calc-item"><span>Cleaning fee</span><strong id="wkCalcClean">$0</strong></div>
    <div class="calc-item"><span>Net after cleaning</span><strong id="wkCalcNet">$0</strong></div>
-   <div class="calc-item highlight"><span>Vagos share (auto deposit)</span><strong id="wkCalcVagos">$0</strong></div>
+   <div class="calc-item highlight"><span>Calculated Vagos share</span><strong id="wkCalcVagos">$0</strong></div>
    <div class="calc-item gold"><span>Remaining after Vagos</span><strong id="wkCalcRem">$0</strong></div>
   </div>
 
@@ -748,6 +783,7 @@ function workForm(pre = '', existing = null) {
    <option value="Direct from remaining" ${w?.source === 'Direct from remaining' ? 'selected' : ''}>Direct cash / retained from remaining</option>
    <option value="Unpaid" ${w?.source === 'Unpaid' ? 'selected' : ''}>Not paid yet</option>
   </select></div>
+  <div class="field wide"><div class="rg-box" id="wkTreasuryImpact" role="status" style="font-size:12px"></div></div>
   <div class="field wide"><label>Notes</label><textarea name="notes" placeholder="Details, splits, or payment notes">${esc(w?.notes || '')}</textarea></div>
  </div><div class="form-actions">${w ? `<button type="button" class="btn danger" id="delWorkBtn" style="margin-right:auto">Delete entry</button>` : ''}<button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn primary">${w ? 'Update work entry' : 'Save work entry'}</button></div></form>`);
 
@@ -759,6 +795,8 @@ function workForm(pre = '', existing = null) {
   const rgRowsEl = document.getElementById('rgRows');
   const paidEl = document.getElementById('wkPaid');
   const payStatusEl = document.getElementById('wkPayStatus');
+  const workStatusEl = document.getElementById('wkWorkStatus');
+  const sourceEl = document.getElementById('wkSource');
 
   const prodSelEl = document.getElementById('prodSelect');
   const prodCustomEl = document.getElementById('prodCustomName');
@@ -823,6 +861,36 @@ function workForm(pre = '', existing = null) {
     return { productName, qty, unit, dirtyCash, cleanPct, vagosPct, ...c };
   }
 
+  function currentWorkSplit() {
+    switch (catEl.value) {
+      case 'Resource gathering': return { remaining: getGatheringSummary().totalCost, vagosShare: 0 };
+      case 'Production': return { remaining: getProductionSummary().totalPay, vagosShare: 0 };
+      case 'Sales assignment': return getSalesSummary();
+      default: return calcSplit(
+        document.getElementById('wkGross').value,
+        catEl.value === 'Crafting' ? 0 : document.getElementById('wkCleanPct').value,
+        catEl.value === 'Crafting' ? 0 : document.getElementById('wkVagosPct').value
+      );
+    }
+  }
+
+  function updateWorkTreasuryPreview() {
+    const split = currentWorkSplit();
+    const enteredPaid = roundMoney(paidEl.value);
+    const previewPaid = payStatusEl.value === 'Paid' && enteredPaid === 0 ? split.remaining : enteredPaid;
+    const amounts = workTreasuryAmounts({
+      workStatus: workStatusEl.value,
+      payStatus: payStatusEl.value,
+      source: sourceEl.value,
+      paid: previewPaid,
+      vagosShare: split.vagosShare
+    });
+    document.getElementById('wkTreasuryImpact').textContent =
+      workStatusEl.value === 'Pending' || payStatusEl.value === 'Unpaid' || sourceEl.value === 'Unpaid'
+        ? 'No Treasury impact — pending or unpaid work is saved without posting money.'
+        : 'Treasury impact: +' + money(amounts.deposit) + ' deposit · −' + money(amounts.withdrawal) + ' withdrawal';
+  }
+
   function updateAllPreviews() {
     const cat = catEl.value;
     const isGathering = (cat === 'Resource gathering');
@@ -883,6 +951,7 @@ function workForm(pre = '', existing = null) {
       document.getElementById('wkCalcVagos').textContent = money(c.vagosShare);
       document.getElementById('wkCalcRem').textContent = money(c.remaining);
     }
+    updateWorkTreasuryPreview();
   }
 
   salesSelEl.addEventListener('change', () => {
@@ -963,25 +1032,22 @@ function workForm(pre = '', existing = null) {
   };
 
   payStatusEl.addEventListener('change', () => {
-    if (payStatusEl.value === 'Paid' && round2(paidEl.value || 0) === 0) {
-      if (catEl.value === 'Resource gathering') {
-        paidEl.value = getGatheringSummary().totalCost;
-      } else if (catEl.value === 'Production') {
-        paidEl.value = getProductionSummary().totalPay;
-      } else if (catEl.value === 'Sales assignment') {
-        paidEl.value = getSalesSummary().remaining;
-      } else {
-        const g = Number(document.getElementById('wkGross').value || 0);
-        const cp = Number(document.getElementById('wkCleanPct').value || 0);
-        const vp = Number(document.getElementById('wkVagosPct').value || 0);
-        paidEl.value = calcSplit(g, cp, vp).remaining;
-      }
-      updateAllPreviews();
+    if (payStatusEl.value === 'Paid') {
+      paidEl.value = currentWorkSplit().remaining;
     } else if (payStatusEl.value === 'Unpaid') {
       paidEl.value = 0;
-      updateAllPreviews();
     }
+    updateAllPreviews();
   });
+
+  sourceEl.addEventListener('change', () => {
+    if (sourceEl.value === 'Unpaid') {
+      payStatusEl.value = 'Unpaid';
+      paidEl.value = 0;
+    }
+    updateAllPreviews();
+  });
+  workStatusEl.addEventListener('change', updateAllPreviews);
 
   paidEl.addEventListener('input', updateAllPreviews);
   catEl.addEventListener('change', updateAllPreviews);
@@ -1004,7 +1070,11 @@ function workForm(pre = '', existing = null) {
     const f = new FormData(e.target);
     const d = Object.fromEntries(f);
     const cat = d.type;
-    const paid = round2(d.paid);
+    if (d.payStatus !== 'Unpaid' && d.source === 'Unpaid') {
+      alert('Choose a payment source (Vagos Treasury or direct cash), or set the payment status to Unpaid.');
+      return;
+    }
+    const paid = d.payStatus === 'Unpaid' ? 0 : roundMoney(d.paid);
     if (paid < 0) { alert('Paid amount cannot be negative.'); return }
 
     let entry;
@@ -1138,13 +1208,20 @@ function workForm(pre = '', existing = null) {
       };
     }
 
-    if (paid > 0 && entry.source === 'Vagos Treasury') {
-      const oldOut = (w && w.source === 'Vagos Treasury') ? w.paid : 0;
-      const oldIn = w ? w.vagosShare : 0;
-      const projected = treasuryTotals().balance + oldOut - oldIn + entry.vagosShare - paid;
-      if (projected < 0 && !confirm(`Warning: Recording this ${money(paid)} Treasury payout will bring the Treasury balance to ${money(projected)}. Continue?`)) {
-        return;
-      }
+    if (entry.payStatus === 'Paid' && entry.paid === 0 && entry.remaining > 0) {
+      entry.paid = roundMoney(entry.remaining);
+    }
+    if (entry.workStatus === 'Completed' && entry.payStatus === 'Partial' && entry.paid <= 0) {
+      alert('Enter the amount already paid for this partial payment, or select Unpaid.');
+      return;
+    }
+    const amounts = workTreasuryAmounts(entry);
+    const oldImpact = w ? db.money.filter(x => x.linkedId === w.id && ['work_vagos_share', 'work_member_payout'].includes(x.linkedKind))
+      .reduce((total, tx) => total + (tx.type === 'Deposit' ? tx.amount : -tx.amount), 0) : 0;
+    const projected = treasuryTotals().balance - oldImpact + amounts.deposit - amounts.withdrawal;
+    if (projected < 0 && amounts.deposit - amounts.withdrawal < oldImpact
+      && !confirm(`Warning: This change will bring the Treasury balance to ${money(projected)}. Continue?`)) {
+      return;
     }
 
     if (w) {
@@ -1153,40 +1230,7 @@ function workForm(pre = '', existing = null) {
       db.work.push(entry);
     }
 
-    upsertLinkedTx({
-      linkedId: entry.id,
-      linkedKind: 'work_vagos_share',
-      date: entry.date,
-      type: 'Deposit',
-      category: entry.type === 'Sales assignment' ? 'Sales Vagos share' : 'Work Vagos share',
-      amount: entry.vagosShare,
-      description: entry.type === 'Sales assignment'
-        ? `Sales Vagos share (${entry.vagosPct}% of ${money(entry.net)} clean) — ${nameOf(entry.memberId)}: ${entry.quantity} ${entry.unit} ${entry.job}`
-        : `Vagos share (${entry.vagosPct}%) — ${nameOf(entry.memberId)}: ${entry.job}`,
-      memberId: entry.memberId,
-      notes: entry.notes
-    });
-
-    const workerLabel = entry.type === 'Production' && entry.workerCount > 1
-      ? `${nameOf(entry.memberId)} (+${entry.workerCount - 1} worker${entry.workerCount - 1 > 1 ? 's' : ''})`
-      : nameOf(entry.memberId);
-
-    if (entry.paid > 0 && entry.source === 'Vagos Treasury') {
-      upsertLinkedTx({
-        linkedId: entry.id,
-        linkedKind: 'work_member_payout',
-        date: entry.date,
-        type: 'Withdrawal',
-        category: entry.type === 'Resource gathering' ? 'Resource gathering payout' : (entry.type === 'Production' ? 'Production worker payout' : 'Member work payout'),
-        amount: entry.paid,
-        description: `${entry.type === 'Resource gathering' ? 'Resource payout' : (entry.type === 'Production' ? 'Production payout' : 'Work payout')} — ${workerLabel}: ${entry.job}`,
-        memberId: entry.memberId,
-        notes: entry.notes
-      });
-    } else {
-      const idx = db.money.findIndex(x => x.linkedId === entry.id && x.linkedKind === 'work_member_payout');
-      if (idx !== -1) db.money.splice(idx, 1);
-    }
+    syncWorkTreasuryTransactions(entry);
 
     save();
     closeModal();
@@ -1194,14 +1238,61 @@ function workForm(pre = '', existing = null) {
   };
 }
 
-function participantRow(pre = '', role = '', payout = 0, paidFromTreasury = true) {
-  return `<div class="participant-row" style="display:grid;grid-template-columns:1.25fr .95fr .75fr auto;gap:7px;margin:7px 0;align-items:center">
+function syncWorkTreasuryTransactions(entry) {
+  const amounts = workTreasuryAmounts(entry);
+  upsertLinkedTx({
+    linkedId: entry.id,
+    linkedKind: 'work_vagos_share',
+    date: entry.date,
+    type: 'Deposit',
+    category: entry.type === 'Sales assignment' ? 'Sales Vagos share' : 'Work Vagos share',
+    amount: amounts.deposit,
+    description: entry.type === 'Sales assignment'
+      ? `Sales Vagos share (${entry.vagosPct}% of ${money(entry.net)} clean) — ${nameOf(entry.memberId)}: ${entry.quantity} ${entry.unit} ${entry.job}`
+      : `Vagos share (${entry.vagosPct}%) — ${nameOf(entry.memberId)}: ${entry.job}`,
+    memberId: entry.memberId,
+    notes: entry.notes
+  });
+
+  const workerLabel = entry.type === 'Production' && entry.workerCount > 1
+    ? `${nameOf(entry.memberId)} (+${entry.workerCount - 1} worker${entry.workerCount - 1 > 1 ? 's' : ''})`
+    : nameOf(entry.memberId);
+
+  if (amounts.withdrawal > 0) {
+    upsertLinkedTx({
+      linkedId: entry.id,
+      linkedKind: 'work_member_payout',
+      date: entry.date,
+      type: 'Withdrawal',
+      category: entry.type === 'Resource gathering' ? 'Resource gathering payout' : (entry.type === 'Production' ? 'Production worker payout' : 'Member work payout'),
+      amount: amounts.withdrawal,
+      description: `${entry.type === 'Resource gathering' ? 'Resource payout' : (entry.type === 'Production' ? 'Production payout' : 'Work payout')} — ${workerLabel}: ${entry.job}`,
+      memberId: entry.memberId,
+      notes: entry.notes
+    });
+  } else {
+    const idx = db.money.findIndex(x => x.linkedId === entry.id && x.linkedKind === 'work_member_payout');
+    if (idx !== -1) db.money.splice(idx, 1);
+  }
+}
+
+function operationTreasuryAmounts(d) {
+  return {
+    deposit: roundMoney(d.vagosShare),
+    withdrawal: d.participants.reduce((s, p) => s + (p.paidFromTreasury ? roundMoney(p.payout) : 0), 0)
+      + (d.expensesPaidFromTreasury ? roundMoney(d.expenses) : 0)
+  };
+}
+
+function participantRow(pre = '', role = '', payout = 0, paidFromTreasury = false) {
+  return `<div class="participant-row">
   <select name="p_member">${memberOptions(pre, true)}</select>
   <input name="p_role" value="${esc(role)}" placeholder="Role / position">
   <input name="payout" class="op-payout-input" type="number" min="0" step="0.01" value="${payout || ''}" placeholder="Payout $">
-  <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);white-space:nowrap" title="Deduct payout from Vagos Treasury">
-   <input type="checkbox" name="p_treasury" class="op-treasury-chk" ${paidFromTreasury ? 'checked' : ''}> Paid
-  </label>
+  <select name="p_source" aria-label="Participant payment source" title="Payout source">
+   <option value="job" ${!paidFromTreasury ? 'selected' : ''}>Cash from job</option>
+   <option value="treasury" ${paidFromTreasury ? 'selected' : ''}>Vagos Treasury</option>
+  </select>
  </div>`;
 }
 
@@ -1209,7 +1300,7 @@ function operationForm(pre = '', existing = null) {
   const op = existing;
   const rowsHtml = op && op.participants.length
     ? op.participants.map(p => participantRow(p.memberId, p.role, p.payout, p.paidFromTreasury !== false)).join('')
-    : participantRow(pre, '', 0, true);
+    : participantRow(pre);
 
   openModal(op ? 'Edit operation / heist' : 'Log heist or operation', `<form id="opForm"><div class="form-grid">
  <div class="field"><label>Operation name *</label><input name="name" required value="${esc(op?.name || '')}" placeholder="e.g. Pacific Standard, Jewelry Store"></div>
@@ -1219,14 +1310,15 @@ function operationForm(pre = '', existing = null) {
  <div class="field"><label>Total gross earnings ($)</label><input name="gross" id="opGross" type="number" min="0" step="0.01" value="${op ? op.gross : 0}"></div>
  <div class="field"><label>Cleaning fee (%)</label><input name="cleanPct" id="opCleanPct" type="number" min="0" max="100" step="0.01" value="${op ? op.cleanPct : 5}"></div>
  <div class="field"><label>Vagos organization share (% of net)</label><input name="vagosPct" id="opVagosPct" type="number" min="0" max="100" step="0.01" value="${op ? op.vagosPct : 30}"></div>
- <div class="field"><label>Additional expenses ($)</label><div style="display:flex;gap:8px;align-items:center"><input name="expenses" id="opExpenses" type="number" min="0" step="0.01" value="${op ? op.expenses : 0}"><label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);white-space:nowrap"><input type="checkbox" name="expensesPaidFromTreasury" ${op?.expensesPaidFromTreasury ? 'checked' : ''}> From Treasury</label></div></div>
+ <div class="field"><label>Additional expenses ($)</label><div style="display:grid;grid-template-columns:1fr 1.3fr;gap:8px"><input name="expenses" id="opExpenses" type="number" min="0" step="1" value="${op ? roundMoney(op.expenses) : 0}"><select name="expenseSource" id="opExpenseSource" aria-label="Expense payment source"><option value="job" ${!op?.expensesPaidFromTreasury ? 'selected' : ''}>Cash from job</option><option value="treasury" ${op?.expensesPaidFromTreasury ? 'selected' : ''}>Vagos Treasury</option></select></div></div>
  <div class="calc-box">
   <div class="calc-item"><span>Cleaning fee</span><strong id="opCalcClean">$0</strong></div>
   <div class="calc-item"><span>Net after cleaning</span><strong id="opCalcNet">$0</strong></div>
   <div class="calc-item highlight"><span>Vagos share (auto deposit)</span><strong id="opCalcVagos">$0</strong></div>
-  <div class="calc-item gold"><span>Remaining / Unallocated</span><strong id="opCalcRem">$0</strong></div>
+  <div class="calc-item gold"><span>Job cash / Unallocated</span><strong id="opCalcRem">$0</strong></div>
  </div>
- <div class="field wide"><label>Participants & Individual Payouts * <span class="muted" style="font-weight:400">(Check "Paid" to record payout as Treasury expense)</span></label><div id="participantRows">${rowsHtml}</div><button type="button" class="btn small" id="addParticipant" style="margin-top:8px">＋ Add participant</button></div>
+ <div class="field wide"><label>Participants & Individual Payouts *</label><div class="sub">Cash from job does not deduct from the Treasury. Choose the source for each payout.</div><div class="participant-head" aria-hidden="true"><span>Member</span><span>Role</span><span>Payout</span><span>Payment source</span></div><div id="participantRows">${rowsHtml}</div><button type="button" class="btn small" id="addParticipant" style="margin-top:8px">＋ Add participant</button></div>
+ <div class="field wide"><div class="rg-box" id="opTreasuryImpact" role="status" style="font-size:12px"></div></div>
  <div class="field wide"><label>Leadership notes</label><textarea name="notes" placeholder="Outcome, loot breakdown, equipment used, follow-up">${esc(op?.notes || '')}</textarea></div>
  </div><div class="form-actions">${op ? `<button type="button" class="btn danger" id="delOpBtn" style="margin-right:auto">Delete operation</button>` : ''}<button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn primary">${op ? 'Update operation' : 'Save operation'}</button></div></form>`);
 
@@ -1237,7 +1329,7 @@ function operationForm(pre = '', existing = null) {
     const exp = Number(document.getElementById('opExpenses').value || 0);
     const split = calcSplit(g, cp, vp);
     const rows = [...document.querySelectorAll('.participant-row')].filter(r => r.querySelector('[name="p_member"]').value);
-    const pool = Math.max(0, split.remaining - roundMoney(exp));
+    const pool = Math.max(0, split.remaining - (document.getElementById('opExpenseSource').value === 'job' ? roundMoney(exp) : 0));
 
 rows.forEach((r, i) => {
   const input = r.querySelector('.op-payout-input');
@@ -1251,9 +1343,14 @@ rows.forEach((r, i) => {
     const cp = Number(document.getElementById('opCleanPct').value || 0);
     const vp = Number(document.getElementById('opVagosPct').value || 0);
     const exp = Number(document.getElementById('opExpenses').value || 0);
-    const payouts = [...document.querySelectorAll('.op-payout-input')].reduce((s, el) => s + round2(el.value || 0), 0);
+    const rows = [...document.querySelectorAll('.participant-row')].filter(r => r.querySelector('[name="p_member"]').value);
+    const payoutTotal = source => rows.filter(r => r.querySelector('[name="p_source"]').value === source)
+      .reduce((sum, r) => sum + roundMoney(r.querySelector('[name="payout"]').value), 0);
+    const treasuryExpenses = document.getElementById('opExpenseSource').value === 'treasury' ? roundMoney(exp) : 0;
     const c = calcSplit(g, cp, vp);
-    const unallocated = round2(c.remaining - payouts - exp);
+    const unallocated = roundMoney(c.remaining - payoutTotal('job') - (roundMoney(exp) - treasuryExpenses));
+    document.getElementById('opTreasuryImpact').textContent =
+      'Treasury impact: +' + money(c.vagosShare) + ' deposit · −' + money(payoutTotal('treasury') + treasuryExpenses) + ' withdrawal';
     document.getElementById('opCalcClean').textContent = money(c.cleanFee);
     document.getElementById('opCalcNet').textContent = money(c.net);
     document.getElementById('opCalcVagos').textContent = money(c.vagosShare);
@@ -1267,18 +1364,18 @@ rows.forEach((r, i) => {
   document.getElementById('participantRows').addEventListener('change', e => {
     if (e.target.matches('[name="p_member"]')) {
       distributeOperationPayouts();
-      updateOpPreview();
     }
+    updateOpPreview();
   });
-  document.getElementById('participantRows').addEventListener('input', e => {
-    if (!e.target.classList.contains('op-payout-input')) updateOpPreview();
-  });
+  document.getElementById('participantRows').addEventListener('input', updateOpPreview);
+  document.getElementById('opExpenseSource').addEventListener('change', updateOpPreview);
   document.getElementById('addParticipant').onclick = () => {
-    document.getElementById('participantRows').insertAdjacentHTML('beforeend', participantRow('', '', 0, true));
+    document.getElementById('participantRows').insertAdjacentHTML('beforeend', participantRow());
     distributeOperationPayouts();
     updateOpPreview();
   };
-  distributeOperationPayouts();
+  // Editing an operation must not overwrite its previously saved payouts.
+  if (!op) distributeOperationPayouts();
   updateOpPreview();
 
   if (op) {
@@ -1299,7 +1396,7 @@ rows.forEach((r, i) => {
     const cleanPct = Number(f.get('cleanPct'));
     const vagosPct = Number(f.get('vagosPct'));
     const expenses = roundMoney(f.get('expenses'));
-    const expensesPaidFromTreasury = Boolean(f.get('expensesPaidFromTreasury'));
+    const expensesPaidFromTreasury = f.get('expenseSource') === 'treasury';
 
     if (gross < 0 || expenses < 0) { alert('Gross earnings and expenses cannot be negative.'); return }
     if (cleanPct < 0 || cleanPct > 100 || vagosPct < 0 || vagosPct > 100) { alert('Percentages must be between 0 and 100.'); return }
@@ -1308,13 +1405,16 @@ rows.forEach((r, i) => {
       memberId: r.querySelector('[name="p_member"]').value,
       role: r.querySelector('[name="p_role"]').value.trim(),
       payout: roundMoney(r.querySelector('[name="payout"]').value || 0),
-      paidFromTreasury: r.querySelector('[name="p_treasury"]').checked
+      paidFromTreasury: r.querySelector('[name="p_source"]').value === 'treasury'
     })).filter(p => p.memberId);
 
     if (!participants.length) { alert('Add at least one participant.'); return }
     if (participants.some(p => p.payout < 0)) { alert('Participant payouts cannot be negative.'); return }
 
     const c = calcSplit(gross, cleanPct, vagosPct);
+    const jobCashUsed = participants.reduce((sum, p) => sum + (p.paidFromTreasury ? 0 : p.payout), 0)
+      + (expensesPaidFromTreasury ? 0 : expenses);
+    if (jobCashUsed > c.remaining && !confirm(`The job cash payouts and expenses exceed the remaining job cash by ${money(jobCashUsed - c.remaining)}. Continue?`)) return;
     const d = {
       id: op ? op.id : uid('OP'),
       name: f.get('name').trim(),
@@ -1335,8 +1435,8 @@ rows.forEach((r, i) => {
     };
 
     const oldImpact = op ? db.money.filter(x => x.linkedId === op.id).reduce((s, x) => s + (x.type === 'Deposit' ? x.amount : -x.amount), 0) : 0;
-    const newTreasuryOut = participants.reduce((s, p) => s + (p.paidFromTreasury ? p.payout : 0), 0) + (expensesPaidFromTreasury ? expenses : 0);
-    const newImpact = c.vagosShare - newTreasuryOut;
+    const impact = operationTreasuryAmounts(d);
+    const newImpact = impact.deposit - impact.withdrawal;
     const projected = treasuryTotals().balance - oldImpact + newImpact;
     if (projected < 0 && !confirm(`Warning: This operation will bring the Treasury balance to ${money(projected)}. Continue?`)) {
       return;
@@ -1348,59 +1448,63 @@ rows.forEach((r, i) => {
       db.operations.push(d);
     }
 
-    removeLinkedTxs(d.id);
-
-    if (d.vagosShare > 0) {
-      db.money.push({
-        id: uid('TX'),
-        date: d.date,
-        type: 'Deposit',
-        category: 'Operation Vagos share',
-        amount: d.vagosShare,
-        description: `Vagos share (${d.vagosPct}%) — ${d.name}`,
-        memberId: '',
-        notes: d.notes,
-        linkedId: d.id,
-        linkedKind: 'op_vagos_share'
-      });
-    }
-
-    if (d.expenses > 0 && d.expensesPaidFromTreasury) {
-      db.money.push({
-        id: uid('TX'),
-        date: d.date,
-        type: 'Withdrawal',
-        category: 'Operation expense',
-        amount: d.expenses,
-        description: `Operation expenses — ${d.name}`,
-        memberId: '',
-        notes: d.notes,
-        linkedId: d.id,
-        linkedKind: 'op_expense'
-      });
-    }
-
-    d.participants.forEach((p, idx) => {
-      if (p.payout > 0 && p.paidFromTreasury) {
-        db.money.push({
-          id: uid('TX'),
-          date: d.date,
-          type: 'Withdrawal',
-          category: 'Operation payout',
-          amount: p.payout,
-          description: `${d.name} — ${nameOf(p.memberId)}${p.role ? ' (' + p.role + ')' : ''}`,
-          memberId: p.memberId,
-          notes: d.notes,
-          linkedId: d.id,
-          linkedKind: 'op_payout_' + idx
-        });
-      }
-    });
+    syncOperationTreasuryTransactions(d);
 
     save();
     closeModal();
     toast(op ? 'Operation updated' : 'Operation saved');
   };
+}
+
+function syncOperationTreasuryTransactions(d) {
+  removeLinkedTxs(d.id);
+
+  if (d.vagosShare > 0) {
+    db.money.push({
+      id: uid('TX'),
+      date: d.date,
+      type: 'Deposit',
+      category: 'Operation Vagos share',
+      amount: d.vagosShare,
+      description: `Vagos share (${d.vagosPct}%) — ${d.name}`,
+      memberId: '',
+      notes: d.notes,
+      linkedId: d.id,
+      linkedKind: 'op_vagos_share'
+    });
+  }
+
+  if (d.expenses > 0 && d.expensesPaidFromTreasury) {
+    db.money.push({
+      id: uid('TX'),
+      date: d.date,
+      type: 'Withdrawal',
+      category: 'Operation expense',
+      amount: d.expenses,
+      description: `Operation expenses — ${d.name}`,
+      memberId: '',
+      notes: d.notes,
+      linkedId: d.id,
+      linkedKind: 'op_expense'
+    });
+  }
+
+  d.participants.forEach((p, idx) => {
+    if (p.payout > 0 && p.paidFromTreasury) {
+      db.money.push({
+        id: uid('TX'),
+        date: d.date,
+        type: 'Withdrawal',
+        category: 'Operation payout',
+        amount: p.payout,
+        description: `${d.name} — ${nameOf(p.memberId)}${p.role ? ' (' + p.role + ')' : ''}`,
+        memberId: p.memberId,
+        notes: d.notes,
+        linkedId: d.id,
+        linkedKind: 'op_payout_' + idx
+      });
+    }
+  });
 }
 
 function openingBalanceForm() {
@@ -1493,8 +1597,8 @@ function renderMembers() {
   document.getElementById('memberTable').innerHTML = a.length ? `<div class="table-wrap"><table><thead><tr><th>Member</th><th>Rank</th><th>Status</th><th>Work</th><th>Ops</th><th>Vagos Contrib.</th><th>Total Paid</th><th></th></tr></thead><tbody>${a.map(m => {
     const w = db.work.filter(x => x.memberId === m.id);
     const o = db.operations.filter(x => x.participants.some(p => p.memberId === m.id));
-    const vagosContrib = w.reduce((sum, x) => sum + round2(x.vagosShare || 0), 0);
-    const paid = w.reduce((sum, x) => sum + round2(x.paid || 0), 0) + o.reduce((sum, x) => sum + round2(x.participants.find(p => p.memberId === m.id)?.payout || 0), 0);
+    const vagosContrib = w.reduce((sum, x) => sum + workTreasuryAmounts(x).deposit, 0);
+    const paid = w.reduce((sum, x) => sum + workActualPaid(x), 0) + o.reduce((sum, x) => sum + round2(x.participants.find(p => p.memberId === m.id)?.payout || 0), 0);
     return `<tr><td><span class="member-name">${esc(m.name)}</span><div class="muted">${esc(m.id)}${m.code ? ' · ' + esc(m.code) : ''}</div></td><td><span class="pill">${esc(m.rank)}</span></td><td><span class="pill ${m.status === 'Inactive' ? 'red' : 'gray'}">${esc(m.status)}</span></td><td>${w.length}</td><td>${o.length}</td><td class="pos">${money(vagosContrib)}</td><td>${money(paid)}</td><td><button class="btn small" onclick="viewMember('${m.id}')">Open profile →</button></td></tr>`;
   }).join('')}</tbody></table></div>` : empty('No members found', 'Register a member to start building the roster.');
 }
@@ -1523,8 +1627,8 @@ function renderWork() {
    <td>${money(x.gross)}</td>
    <td>${(isGather || isProd) ? '<span class="muted">—</span>' : `${money(x.cleanFee)} <span class="muted">(${x.cleanPct}%)</span><div class="muted">Net: ${money(x.net)}</div>`}</td>
    <td>${isGather ? '<span class="muted">Buyback</span>' : (isProd ? `<span class="muted">${wc} split (${money(perW)}/ea)</span>` : `<span class="pos">${money(x.vagosShare)}</span> <span class="muted">(${x.vagosPct}%)</span>`)}</td>
-   <td><b>${money(x.paid)}</b><div class="muted">${esc(x.source || '')}</div></td>
-   <td><span class="pill ${x.workStatus === 'Pending' ? 'gold' : 'gray'}">${esc(x.workStatus || 'Completed')}</span><div class="muted">${esc(x.payStatus || 'Unpaid')}</div></td>
+   <td><b>${money(workActualPaid(x))}</b><div class="muted">${esc(x.source || '')}</div></td>
+   <td><span class="pill ${x.workStatus === 'Pending' ? 'gold' : 'gray'}">${esc(x.workStatus || 'Completed')}</span><div class="muted">${esc(x.payStatus || 'Unpaid')}</div>${!workCanPost(x) ? '<div class="muted">Not posted</div>' : ''}</td>
    <td><button class="btn small" onclick="editWorkById('${x.id}')">Edit</button></td>
   </tr>`;
   }).join('')}</tbody></table></div>` : empty('No work entries yet', 'Use Record work to log a member assignment.');
@@ -1535,7 +1639,7 @@ function renderOperations() {
   const a = db.operations.slice().reverse();
   document.getElementById('operationTable').innerHTML = a.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Operation</th><th>Outcome</th><th>Gross</th><th>Clean / Net</th><th>Vagos Share</th><th>Participants & Payouts</th><th></th></tr></thead><tbody>${a.map(o => {
     const totalPayouts = o.participants.reduce((s, p) => s + round2(p.payout || 0), 0);
-    const pList = o.participants.map(p => `${esc(nameOf(p.memberId))}${p.role ? ' (' + esc(p.role) + ')' : ''}: <b>${money(p.payout)}</b>${p.paidFromTreasury ? '' : ' <span class="muted">(unpaid)</span>'}`).join('<br>');
+    const pList = o.participants.map(p => `${esc(nameOf(p.memberId))}${p.role ? ' (' + esc(p.role) + ')' : ''}: <b>${money(p.payout)}</b>${p.paidFromTreasury ? ' <span class="muted">(Treasury)</span>' : ' <span class="muted">(Job cash)</span>'}`).join('<br>');
     return `<tr>
    <td>${dateFmt(o.date)}</td>
    <td><span class="member-name">${esc(o.name)}</span><div class="muted">${esc(o.type)}</div></td>
@@ -1596,7 +1700,7 @@ function renderMoney() {
   renderTreasuryPerformance();
   const t = treasuryTotals();
   const actualMemberPayouts = round2(
-    db.work.reduce((s, x) => s + round2(x.paid || 0), 0) +
+    db.work.reduce((s, x) => s + workActualPaid(x), 0) +
     db.operations.reduce((s, o) => s + o.participants.reduce((z, p) => z + round2(p.payout || 0), 0), 0)
   );
 
@@ -1664,9 +1768,9 @@ function computeReportData() {
   const totalGross = round2(fWork.reduce((s, x) => s + round2(x.gross || 0), 0) + fOps.reduce((s, o) => s + round2(o.gross || 0), 0));
   const totalClean = round2(fWork.reduce((s, x) => s + round2(x.cleanFee || 0), 0) + fOps.reduce((s, o) => s + round2(o.cleanFee || 0), 0));
   const totalNet = round2(fWork.reduce((s, x) => s + round2(x.net || 0), 0) + fOps.reduce((s, o) => s + round2(o.net || 0), 0));
-  const totalVagosContrib = round2(fWork.reduce((s, x) => s + round2(x.vagosShare || 0), 0) + fOps.reduce((s, o) => s + round2(o.vagosShare || 0), 0));
+  const totalVagosContrib = round2(fWork.reduce((s, x) => s + workTreasuryAmounts(x).deposit, 0) + fOps.reduce((s, o) => s + round2(o.vagosShare || 0), 0));
   const totalMemberPayouts = round2(
-    fWork.reduce((s, x) => s + round2(x.paid || 0), 0) +
+    fWork.reduce((s, x) => s + workActualPaid(x), 0) +
     fOps.reduce((s, o) => s + o.participants.reduce((z, p) => z + round2(p.payout || 0), 0), 0)
   );
   const totalDeposits = round2(fMoney.filter(x => x.type === 'Deposit').reduce((s, x) => s + round2(x.amount || 0), 0));
@@ -1684,8 +1788,8 @@ function computeReportData() {
     const qty = w.reduce((s, x) => s + Number(x.quantity || 0), 0);
     const gross = round2(w.reduce((s, x) => s + round2(x.gross || 0), 0));
     const clean = round2(w.reduce((s, x) => s + round2(x.cleanFee || 0), 0));
-    const vagos = round2(w.reduce((s, x) => s + round2(x.vagosShare || 0), 0));
-    const workPaid = round2(w.reduce((s, x) => s + round2(x.paid || 0), 0));
+    const vagos = round2(w.reduce((s, x) => s + workTreasuryAmounts(x).deposit, 0));
+    const workPaid = round2(w.reduce((s, x) => s + workActualPaid(x), 0));
     const opPaid = round2(o.reduce((s, x) => s + round2(x.participants.find(p => p.memberId === id)?.payout || 0), 0));
     const totalPaid = round2(workPaid + opPaid);
     return { m, wCount: w.length, qty, oCount: o.length, gross, clean, vagos, totalPaid, score: w.length + o.length };
@@ -1752,7 +1856,7 @@ function renderReports() {
 function renderDashboard() {
   const t = treasuryTotals();
   const paid = round2(
-    db.work.reduce((s, x) => s + round2(x.paid || 0), 0) +
+    db.work.reduce((s, x) => s + workActualPaid(x), 0) +
     db.operations.reduce((s, o) => s + o.participants.reduce((z, p) => z + round2(p.payout || 0), 0), 0)
   );
   const balEl = document.getElementById('statTreasury');
@@ -1767,8 +1871,8 @@ function renderDashboard() {
       date: x.date,
       label: `${nameOf(x.memberId)} · ${x.job}`,
       detail: x.type === 'Resource gathering'
-        ? `Resource Gathering · Total ${money(x.gross)} · Paid ${money(x.paid)}`
-        : `${x.type} · Gross ${money(x.gross)} · Vagos ${money(x.vagosShare)} · Paid ${money(x.paid)}`
+        ? `Resource Gathering · Total ${money(x.gross)} · Paid ${money(workActualPaid(x))}`
+        : `${x.type} · Gross ${money(x.gross)} · Vagos ${money(x.vagosShare)} · Paid ${money(workActualPaid(x))}`
     })),
     ...db.operations.map(x => ({ date: x.date, label: x.name, detail: `${x.type} (${x.outcome}) · Gross ${money(x.gross)} · ${x.participants.length} participants` })),
     ...db.money.filter(x => !x.linkedId).map(x => ({ date: x.date, label: x.description || x.category, detail: `Treasury ${x.type} · ${money(x.amount)}` }))
@@ -1897,7 +2001,10 @@ async function loadCloudLedger() {
     showAuthGate(false);
     document.getElementById('userBadge').textContent = `${cloudUser.email || 'Signed in'} · ${cloudRole}`;
     renderAll();
-    setCloudStatus('Connected · synced with Supabase');
+    const removedWorkTransactions = appMoney.length - db.money.length;
+    setCloudStatus(removedWorkTransactions > 0
+      ? `Corrected ${removedWorkTransactions} unposted work transactions · save an entry to sync`
+      : 'Connected · synced with Supabase');
   } catch (err) {
     setCloudStatus('Supabase connection error', true);
     showAuthGate(true);
@@ -1971,7 +2078,7 @@ validWorkers.forEach((memberId, index) => {
     work_assignment_id: workId,
     member_id: memberId,
     payout_amount: splitMoney(
-      w.paid || 0,
+      workActualPaid(w),
       validWorkers.length,
       index
     )
