@@ -1,5 +1,5 @@
 const KEY = 'vagos_org_ledger_v1';
-const ranks = ['Boss', 'Right Hand', 'Capo', 'Hermano', 'Pleb', 'Associate'];
+const ranks = ['Jefe', 'Mano Derecha', 'Capitan', 'Sargento', 'Hermano', 'Plebe'];
 const DEFAULT_RESOURCE_RATES = [
   { name: 'Coca leaves', rate: 20 },
   { name: 'Chemicals', rate: 35 },
@@ -115,13 +115,13 @@ function migrateDB(raw) {
       id: m.id || uid('VG'),
       name: String(m.name || 'Unknown'),
       code: String(m.code || ''),
-      rank: m.rank || 'Associate',
+      rank: m.rank || 'Plebe',
       status: m.status || 'Active',
       joined: m.joined || today(),
       contact: String(m.contact || ''),
       notes: String(m.notes || ''),
       created: m.created || new Date().toISOString(),
-      rankHistory: Array.isArray(m.rankHistory) && m.rankHistory.length ? m.rankHistory : [{ rank: m.rank || 'Associate', date: m.joined || today() }]
+      rankHistory: Array.isArray(m.rankHistory) && m.rankHistory.length ? m.rankHistory : [{ rank: m.rank || 'Plebe', date: m.joined || today() }]
     })) : [],
     work: Array.isArray(raw.work) ? raw.work.map(w => {
       const isGathering = (w.type === 'Resource gathering');
@@ -363,7 +363,7 @@ function memberForm(m = null) {
   openModal(m ? 'Edit member' : 'Register member', `<form id="memberForm"><div class="form-grid">
  <div class="field"><label>Member name *</label><input name="name" required maxlength="70" value="${esc(m?.name || '')}" placeholder="In-game name"></div>
  <div class="field"><label>Member ID / callsign</label><input name="code" maxlength="30" value="${esc(m?.code || '')}" placeholder="Optional identifier"></div>
- <div class="field"><label>Rank *</label><select name="rank" required>${ranks.map(r => `<option ${m?.rank === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+ <div class="field"><label>Rank *</label><select name="rank" required>${ranks.map(r => `<option ${(m?.rank || 'Plebe') === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
  <div class="field"><label>Status</label><select name="status"><option ${!m || m.status === 'Active' ? 'selected' : ''}>Active</option><option ${m?.status === 'Inactive' ? 'selected' : ''}>Inactive</option></select></div>
  <div class="field"><label>Date recruited</label><input type="date" name="joined" value="${m?.joined || today()}"></div>
  <div class="field"><label>Contact / notes label</label><input name="contact" value="${esc(m?.contact || '')}" placeholder="Optional"></div>
@@ -1960,9 +1960,9 @@ async function loadCloudLedger() {
       ranksByMember.get(appId).push({ rank: r.rank_name, date });
     });
     const appMembers = members.map(m => ({
-      id: m.legacy_id || m.id, name: m.full_name, code: m.callsign || '', rank: m.org_rank || 'Associate',
+      id: m.legacy_id || m.id, name: m.full_name, code: m.callsign || '', rank: m.org_rank || 'Plebe',
       status: m.status === 'archived' ? 'Inactive' : 'Active', joined: m.joined_date, contact: m.contact || '', notes: m.notes || '',
-      created: m.created_at, rankHistory: ranksByMember.get(m.legacy_id || m.id) || [{ rank: m.org_rank || 'Associate', date: m.joined_date }]
+      created: m.created_at, rankHistory: ranksByMember.get(m.legacy_id || m.id) || [{ rank: m.org_rank || 'Plebe', date: m.joined_date }]
     }));
 
     const workMembersByWork = new Map();
@@ -2025,7 +2025,7 @@ async function syncCloudLedger() {
   if (!['jefe', 'leadership'].includes(cloudRole)) throw new Error('Your account has read-only access.');
   const memberRows = cloudRole === 'jefe' ? db.members.map(m => {
     const existingDbId = cloudIds.members.get(m.id);
-    const row = { legacy_id: m.id, full_name: m.name, callsign: m.code || '', org_rank: m.rank || 'Associate', status: m.status === 'Inactive' ? 'archived' : 'active', joined_date: m.joined || today(), contact: m.contact || '', notes: m.notes || '', created_at: m.created || undefined, updated_at: new Date().toISOString() };
+    const row = { legacy_id: m.id, full_name: m.name, callsign: m.code || '', org_rank: m.rank || 'Plebe', status: m.status === 'Inactive' ? 'archived' : 'active', joined_date: m.joined || today(), contact: m.contact || '', notes: m.notes || '', created_at: m.created || undefined, updated_at: new Date().toISOString() };
     // Preserve UUIDs for existing records; omit id for new records so PostgreSQL
     // applies the column DEFAULT gen_random_uuid() instead of receiving null.
     if (existingDbId) row.id = existingDbId;
