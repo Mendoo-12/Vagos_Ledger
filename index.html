@@ -49,11 +49,13 @@ footer{color:#6f7c72;font-size:10px;text-align:center;padding:18px}
 .read-only .top-actions{display:flex!important}
 .leadership-role #addMember,.leadership-role #addMemberTop,.leadership-role #dashAddMember{display:none!important}
 .leadership-role #editProfile,.leadership-role #deleteProfile{display:none!important}
-.perf-track{height:10px;background:#111713;border-radius:6px;overflow:hidden;margin:5px 0 10px}.perf-track div{height:100%;width:0;background:var(--green);border-radius:6px}#performanceExpenseBar{background:var(--red)}.perf-good{color:#83d49a}.perf-bad{color:#f0a49a}
-.participant-row,.participant-head{display:grid;grid-template-columns:1.1fr .85fr .65fr 1.05fr;gap:7px;align-items:center;margin:7px 0}
-.participant-head{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.5px}
-.participant-row input,.participant-row select{min-width:0}
-@media(max-width:560px){.participant-row{grid-template-columns:1fr 1fr;padding-bottom:9px;border-bottom:1px solid var(--line)}.participant-head{display:none}}
+.perf-track{height:10px;background:#111713;border-radius:6px;overflow:hidden;margin:5px 0 10px}.perf-track div{height:100%;width:0;background:var(--green);border-radius:6px}#performanceExpenseBar{background:var(--red)}.perf-good{color:#83d49a}.perf-bad{color:#f0a49a}.notes-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:16px;align-items:start}
+.notes-grid>.empty{grid-column:1/-1}.note-card{--note:#e2c64b;position:relative;display:flex;flex-direction:column;gap:12px;padding:17px;border:1px solid #41443a;border-top:4px solid var(--note);border-radius:11px;background:#20241b;box-shadow:0 8px 22px #0004;min-height:170px;min-width:0}
+.note-card h4{margin:0;font-size:17px;line-height:1.35;overflow-wrap:anywhere;color:var(--text)}.note-card .note-body{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;color:#dce0d6;line-height:1.6;min-height:48px;margin:0}
+.note-card .note-meta{font-size:11px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;align-items:center}.note-card .note-scope{color:var(--note);font-weight:750}.note-card .note-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}.note-card .note-actions .btn{font-size:11px}
+.notes-colors{display:flex;gap:9px;align-items:center;min-height:40px;flex-wrap:wrap}.note-color{width:29px;height:29px;padding:0;border-radius:50%;background:var(--swatch);border:2px solid #111713;outline:1px solid #596052}.note-color[aria-pressed="true"]{outline:2px solid #f4f5ee;outline-offset:2px}.note-color:focus-visible{outline:2px solid white;outline-offset:3px}
+.notes-check{display:flex;align-items:center;gap:8px;min-height:40px}.notes-check input{width:auto;accent-color:var(--green)}#notesEditor textarea{min-height:190px;line-height:1.6}.notes-editor-actions{align-items:center}.notes-editor-actions span{margin-right:auto}.notes-error{color:#f0a49a!important}.notes-ok{color:#a9d6a7!important}
+@media(max-width:560px){.notes-grid{grid-template-columns:1fr}.note-card{min-height:150px}}
 </style>
 </head>
 <body>
@@ -66,6 +68,7 @@ footer{color:#6f7c72;font-size:10px;text-align:center;padding:18px}
   <button data-page="work"><span class="ico">▤</span>Work & Resources</button>
   <button data-page="operations"><span class="ico">⚑</span>Operations</button>
   <button data-page="treasury"><span class="ico">＄</span>Treasury</button>
+  <button data-page="notes"><span class="ico">▧</span>Notes</button>
   <button data-page="reports"><span class="ico">▥</span>Reports</button>
  </nav></div>
  <div><div class="navlabel">Data management</div><nav class="nav">
@@ -93,7 +96,7 @@ footer{color:#6f7c72;font-size:10px;text-align:center;padding:18px}
 
  <section class="page" id="page-members">
   <div class="panel"><div class="panel-head"><div><h3>Member directory</h3><div class="sub">Individual profiles, ranks, contribution history and payments</div></div><button class="btn primary" id="addMember">＋ Register member</button></div>
-   <div class="toolbar"><input class="search" id="memberSearch" placeholder="Search name, ID or rank…"><select id="rankFilter" class="search"><option value="">All ranks</option><option>Jefe</option><option>Mano Derecha</option><option>Capitan</option><option>Sargento</option><option>Hermano</option><option>Plebe</option></select><select id="statusFilter" class="search"><option value="">All statuses</option><option>Active</option><option>Inactive</option></select></div>
+   <div class="toolbar"><input class="search" id="memberSearch" placeholder="Search name, ID or rank…"><select id="rankFilter" class="search"><option value="">All ranks</option><option>Boss</option><option>Right Hand</option><option>Capo</option><option>Hermano</option><option>Pleb</option><option>Associate</option></select><select id="statusFilter" class="search"><option value="">All statuses</option><option>Active</option><option>Inactive</option></select></div>
    <div id="memberTable"></div>
   </div>
  </section>
@@ -153,6 +156,28 @@ footer{color:#6f7c72;font-size:10px;text-align:center;padding:18px}
   <div class="panel"><div class="panel-head"><div><h3>Member Leaderboards</h3><div class="sub">Top contributors across key metrics in the selected period</div></div></div><div class="grid three" id="reportLeaderboards"></div></div>
   <div class="panel"><div class="panel-head"><div><h3>Rank distribution</h3></div></div><div id="rankReport"></div></div>
  </section>
+ <section class="page" id="page-notes">
+  <div class="panel notes-header">
+   <div class="panel-head"><div><h3>Notes board</h3><div class="sub">Keep reminders, plans and ideas in one place.</div></div>
+    <div class="top-actions"><button class="btn" id="notesRefresh">↻ Refresh shared</button><button class="btn primary" id="notesNew">＋ New note</button></div>
+   </div>
+   <div class="toolbar" style="margin-bottom:8px"><input class="search" id="notesSearch" type="search" placeholder="Search titles or notes…" aria-label="Search notes"><select class="search" id="notesFilter" aria-label="Filter note visibility"><option value="all">All notes</option><option value="private">Private notes</option><option value="shared">Shared notes</option><option value="pinned">Pinned notes</option></select></div>
+   <div class="sub" id="notesCloudStatus" role="status">Shared notes load when you open this page.</div>
+   <div class="sub">Private notes stay in this browser only; they are not part of ledger backups. Shared notes can be viewed and edited by anyone with public database access.</div>
+  </div>
+  <div class="panel" id="notesEditor" hidden>
+   <div class="panel-head"><div><h3 id="notesEditorHeading">New note</h3><div class="sub" id="notesEditorScope"></div></div><button class="btn" id="notesClose" type="button">Close</button></div>
+   <div class="form-grid">
+    <div class="field"><label for="notesTitle">Title</label><input id="notesTitle" placeholder="Untitled note" maxlength="160" autocomplete="off"></div>
+    <div class="field"><label for="notesScope">Visibility</label><select id="notesScope"><option value="private">Private · this browser</option><option value="shared">Shared · everyone</option></select></div>
+    <div class="field wide"><label for="notesContent">Note</label><textarea id="notesContent" rows="8" placeholder="Write your note here…"></textarea></div>
+    <div class="field"><label>Note color</label><div id="notesColors" class="notes-colors" role="group" aria-label="Note color"></div></div>
+    <div class="field"><label for="notesPinned">Pin to top</label><label class="notes-check"><input type="checkbox" id="notesPinned"> Pinned note</label></div>
+   </div>
+   <div class="form-actions notes-editor-actions"><span class="sub" id="notesSaveStatus" role="status"></span><button class="btn primary" type="button" id="notesSave">Save note</button></div>
+  </div>
+  <div class="notes-grid" id="notesGrid" aria-live="polite"></div>
+ </section>
  <footer>VAGOS ORGANIZATION LEDGER · PRIVATE LEADERSHIP RECORDS · SUPABASE CLOUD</footer>
 </main>
 </div>
@@ -161,5 +186,5 @@ footer{color:#6f7c72;font-size:10px;text-align:center;padding:18px}
 <input type="file" id="restoreFile" accept=".json,application/json" hidden>
 <div class="toast" id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=20261217-payments"></script>
+<script src="app.js"></script>
 </body></html>
